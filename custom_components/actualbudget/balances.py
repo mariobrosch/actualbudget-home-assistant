@@ -97,8 +97,13 @@ def _sensor_names(rows, qualifier=lambda row: row.id):
         name = row.name
         if counts[name.lower()] > 1:
             name = f"{name} ({qualifier(row) or row.id})"
-            while name.lower() in used:
+            if name.lower() in used:
                 name = f"{name} ({row.id})"
+                base = name
+                suffix = 2
+                while name.lower() in used:
+                    name = f"{base} ({suffix})"
+                    suffix += 1
         used.add(name.lower())
         yield row, name
 
