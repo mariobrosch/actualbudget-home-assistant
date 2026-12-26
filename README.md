@@ -1,8 +1,6 @@
-:star: If you appreciate this integration, please consider giving it a star! Your support encourages me to continue improving and expanding this project. Thank you! :star:
-
 # Actual Budget integration for Home Assistant
 
-This is a custom integration for Home Assistant that allows you to track your actual budget.
+This custom integration exposes Actual Budget balances in Home Assistant. It is based on [jlvcm/ha-actualbudget](https://github.com/jlvcm/ha-actualbudget).
 
 Note: It's a work in progress, it should work but it may have some bugs and breaking changes.
 
@@ -13,23 +11,9 @@ Note: It's a work in progress, it should work but it may have some bugs and brea
 
 # Installation
 
-## HACS
-
-1. Go to HACS page
-2. Search for `Actual Budget`
-3. Install it
-
-Note: If this is not in HACS yet, you can add this repository manually.
-
-## Add The Repository Manually
-
-1.
-<img width="933" alt="SCR-20240830-lpfj" src="https://github.com/user-attachments/assets/b8ebd9ca-ccc2-4f60-a9a9-6cf69b71cafe">
-
-2.
-<img width="492" alt="SCR-20240830-lovt" src="https://github.com/user-attachments/assets/1ed50bff-77a2-46d4-9dc1-3aff97ee585a">
-
-3. restart home assistant, and add it in the Settings> Devices and services> Add integration> actualbudget
+1. Clone this repository and copy `custom_components/actualbudget` into the `custom_components` directory in your Home Assistant configuration directory.
+2. Restart Home Assistant.
+3. Go to **Settings → Devices & services → Add integration** and search for **Actual Budget**.
 
 # Configuration
 
