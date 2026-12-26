@@ -1,51 +1,92 @@
 # Actual Budget integration for Home Assistant
 
-This custom integration exposes Actual Budget balances in Home Assistant. It is based on [jlvcm/ha-actualbudget](https://github.com/jlvcm/ha-actualbudget).
+Monitor your Actual Budget accounts and categories in Home Assistant and trigger
+syncs from dashboards or automations. This standalone integration is based on
+[jlvcm/ha-actualbudget](https://github.com/jlvcm/ha-actualbudget).
 
-Note: It's a work in progress, it should work but it may have some bugs and breaking changes.
+## Install or update
 
-# Features
+### Marketplace
 
-- Gets all accounts balance and set it as sensors
-- Gets all budgets and set the current month as sensors (last month and total are set as extra attributes)
+1. In Home Assistant, open **Marketplace** and add
+   `https://github.com/mariobrosch/actualbudget-home-assistant` as a custom repository
+   in the **Integration** category.
+2. Download the [latest release](https://github.com/mariobrosch/actualbudget-home-assistant/releases/latest)
+   and restart Home Assistant when prompted.
+3. For a new setup, go to **Settings → Devices & services → Add integration** and
+   search for **Actual Budget**. Install later releases from the same Marketplace
+   repository.
 
-The integration also exposes the server version, a connection problem sensor,
-and a count of uncategorized transactions. Tracking Budget files additionally
-show monthly income, monthly expenses, and projected savings. The connection
-sensor remains available during failed refreshes and reports the last attempt,
-error category, and reconnect count.
+### Migrate from the original repository
 
-Each configured budget stores a separate local sync cache. On the first load
-after upgrading from a shared-cache version, the integration downloads a fresh
-copy of the budget.
+Both repositories use the `actualbudget` integration domain and the same component
+directory. Back up your Home Assistant configuration and switch the Marketplace
+update source before installing from this repository. Leave the existing **Actual
+Budget** entry in **Devices & services** in place. If Marketplace requires
+uninstalling the old repository, that operation removes the shared component
+files. Install the replacement before restarting Home Assistant.
 
-# Installation
+The first refresh after upgrading from the shared-cache version downloads a
+fresh local copy of each configured budget.
 
-1. Clone this repository and copy `custom_components/actualbudget` into the `custom_components` directory in your Home Assistant configuration directory.
-2. Restart Home Assistant.
-3. Go to **Settings → Devices & services → Add integration** and search for **Actual Budget**.
+### Manual installation
 
-# Configuration
+Download a tagged release and copy its `custom_components/actualbudget` directory
+into the `custom_components` directory in your Home Assistant configuration.
+Restart Home Assistant. Install updates manually the same way, using a tagged
+release from this repository.
 
-1. Go to Configuration -> Integrations
-2. Click on the "+" button
-3. Search for `Actual Budget`
-4. Enter the needed information
+## Configure a budget
 
-| Setting       | Required | Description |
-| ------------- | --------- | ----------- |
-| Endpoint      | Yes       | The endpoint of the Actual Budget API |
-| Password      | Yes       | The password of the Actual Budget API |
-| Encrypt Password | No    | The password to decrypt the Actual Budget file (if set) |
-| File          | Yes       | The file id of the Actual Budget file |
-| Cert          | No        | The certificate to use for the connection, you can set it as 'SKIP' to ignore certificate validation|
+| Field | Required | Value |
+| --- | --- | --- |
+| Endpoint | Yes | Base URL of your Actual Budget server, reachable from Home Assistant |
+| Password | Yes | Actual Budget server password |
+| File | Yes | Budget file ID, sync ID, or unique file name |
+| Encryption password | If enabled | Password for the budget's end-to-end encryption |
+| Unit | Yes | Monetary unit for the sensors, such as `EUR` |
+| Entity prefix | Optional | Prefix for the entities created by this entry |
+| Certificate | Optional | Path to a custom TLS certificate accessible to Home Assistant |
+| Skip certificate validation | Optional | Off by default. Keep it off for normally trusted HTTPS servers |
 
-Example:
+Add a separate entry for each budget. Each entry has its own local SQLite cache.
 
-```
-Endpoint: https://localhost:5001
-Password: password
-Encrypt Password: ''
-File: ab7c8d8e-048b-41b1-a9cf-13f0679edc0b
-Cert: 'SKIP'
-```
+## Sensors and actions
+
+| Entity | What it shows |
+| --- | --- |
+| Account balance | Current balance with closed and off-budget attributes |
+| Category balance | Remaining balance with current and previous month allocation and spending |
+| Tracking Budget summaries | Monthly income, monthly expenses, and projected savings for Tracking Budgets |
+| Uncategorized transactions | Count of transactions that still need a category |
+| Last sync | Time of the last successful refresh |
+| Server version | Version reported by the connected Actual server |
+| Connection problem | Whether the most recent refresh failed, with diagnostics such as the error category and last attempt |
+
+Use `actualbudget.budget_sync` to pull the latest budget and refresh sensors.
+Use `actualbudget.bank_sync` to trigger bank sync for linked accounts and then
+refresh the sensors. Both actions take the Actual Budget config entry as
+`config_entry_id`. New accounts and categories appear after a successful refresh.
+
+## Upstream coverage
+
+- Included: [balance fixes](https://github.com/jlvcm/ha-actualbudget/pull/66),
+  [uncategorized count](https://github.com/jlvcm/ha-actualbudget/pull/45),
+  [server version](https://github.com/jlvcm/ha-actualbudget/issues/48),
+  [Tracking Budget monthly summaries](https://github.com/jlvcm/ha-actualbudget/issues/34),
+  and [Spanish](https://github.com/jlvcm/ha-actualbudget/pull/71) and
+  [Basque](https://github.com/jlvcm/ha-actualbudget/pull/72) translations.
+- Partially included: [connection diagnostics](https://github.com/jlvcm/ha-actualbudget/pull/70).
+  Aggregate metrics beyond the Tracking Budget summaries and a recent-transactions
+  feed are still open in this project.
+- Still open: [API-key authentication for Actual/OpenID servers](https://github.com/jlvcm/ha-actualbudget/issues/69)
+  and [write actions for transactions and budget amounts](https://github.com/jlvcm/ha-actualbudget/pull/61).
+- For [missing entities](https://github.com/jlvcm/ha-actualbudget/issues/44),
+  [SQLite cache collisions](https://github.com/jlvcm/ha-actualbudget/issues/30),
+  and [unavailable sensors](https://github.com/jlvcm/ha-actualbudget/issues/32),
+  this integration includes targeted fixes for reproduced failure paths.
+  The original reports have not all been reproduced in full.
+
+Report issues in [this repository](https://github.com/mariobrosch/actualbudget-home-assistant/issues).
+Include your Home Assistant, Actual Budget server, and integration versions.
+Remove credentials and personal budget details from any logs or examples.
