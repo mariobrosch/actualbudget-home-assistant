@@ -9,5 +9,5 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/mariobrosch/actualbudget-home-assistant/issues",
   "requirements": ["actualpy==0.21.0"],
-  "version": "4.1.0"
+  "version": "4.1.1"
 }
