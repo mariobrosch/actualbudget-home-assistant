@@ -7,7 +7,7 @@ import logging
 from homeassistant.components.sensor import SensorEntity, SensorStateClass
 from homeassistant.components.sensor.const import SensorDeviceClass
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -32,17 +32,31 @@ async def async_setup_entry(
     entities: list[SensorEntity] = [
         ActualBudgetLastSyncSensor(coordinator, unique_source_id, prefix),
     ]
-    data = coordinator.data
-    if data is not None:
-        for name in data.accounts:
-            entities.append(
-                ActualBudgetAccountSensor(coordinator, name, unit, unique_source_id, prefix)
-            )
-        for name in data.budgets:
-            entities.append(
-                ActualBudgetBudgetSensor(coordinator, name, unit, unique_source_id, prefix)
-            )
     async_add_entities(entities)
+    known_accounts: set[str] = set()
+    known_budgets: set[str] = set()
+
+    @callback
+    def add_new_sensors() -> None:
+        data = coordinator.data
+        if data is None:
+            return
+
+        new_entities = [
+            ActualBudgetAccountSensor(coordinator, name, unit, unique_source_id, prefix)
+            for name in data.accounts if name not in known_accounts
+        ]
+        new_entities.extend(
+            ActualBudgetBudgetSensor(coordinator, name, unit, unique_source_id, prefix)
+            for name in data.budgets if name not in known_budgets
+        )
+        if new_entities:
+            async_add_entities(new_entities)
+            known_accounts.update(data.accounts)
+            known_budgets.update(data.budgets)
+
+    add_new_sensors()
+    config_entry.async_on_unload(coordinator.async_add_listener(add_new_sensors))
 
 
 class ActualBudgetAccountSensor(CoordinatorEntity[ActualBudgetCoordinator], SensorEntity):
