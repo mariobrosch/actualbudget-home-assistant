@@ -7,10 +7,12 @@ import logging
 from homeassistant.components.sensor import SensorEntity, SensorStateClass
 from homeassistant.components.sensor.const import SensorDeviceClass
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .balances import TrackingSummary
 from .const import CONFIG_PREFIX, CONFIG_UNIT, DEFAULT_ICON, DOMAIN
 from .coordinator import ActualBudgetCoordinator
 
@@ -31,13 +33,18 @@ async def async_setup_entry(
 
     entities: list[SensorEntity] = [
         ActualBudgetLastSyncSensor(coordinator, unique_source_id, prefix),
+        ActualBudgetServerVersionSensor(coordinator, config_entry.entry_id, prefix),
+        ActualBudgetUncategorizedSensor(coordinator, config_entry.entry_id, prefix),
     ]
     async_add_entities(entities)
     known_accounts: set[str] = set()
     known_budgets: set[str] = set()
 
+    tracking_sensors_added = False
+
     @callback
     def add_new_sensors() -> None:
+        nonlocal tracking_sensors_added
         data = coordinator.data
         if data is None:
             return
@@ -50,6 +57,18 @@ async def async_setup_entry(
             ActualBudgetBudgetSensor(coordinator, name, unit, unique_source_id, prefix)
             for name in data.budgets if name not in known_budgets
         )
+        if data.tracking_summary is not None and not tracking_sensors_added:
+            new_entities.extend(
+                ActualBudgetTrackingSummarySensor(
+                    coordinator, key, label, unit, unique_source_id, prefix
+                )
+                for key, label in (
+                    ("income", "Monthly income"),
+                    ("expenses", "Monthly expenses"),
+                    ("projected_savings", "Projected savings"),
+                )
+            )
+            tracking_sensors_added = True
         if new_entities:
             async_add_entities(new_entities)
             known_accounts.update(data.accounts)
@@ -187,6 +206,104 @@ class ActualBudgetBudgetSensor(CoordinatorEntity[ActualBudgetCoordinator], Senso
         if data is None:
             return None
         return data.budgets.get(self._category_name)
+
+
+class ActualBudgetServerVersionSensor(
+    CoordinatorEntity[ActualBudgetCoordinator], SensorEntity
+):
+    """Report the installed Actual Budget server version as text."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:server"
+
+    def __init__(
+        self,
+        coordinator: ActualBudgetCoordinator,
+        entry_id: str,
+        prefix: str | None,
+    ) -> None:
+        super().__init__(coordinator)
+        self._attr_name = f"{prefix}_server_version" if prefix else "server_version"
+        self._attr_unique_id = f"{DOMAIN}-server-version-{entry_id}"
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.native_value is not None
+
+    @property
+    def native_value(self) -> str | None:
+        data = self.coordinator.data
+        return data.server_version if data is not None else None
+
+
+class ActualBudgetTrackingSummarySensor(
+    CoordinatorEntity[ActualBudgetCoordinator], SensorEntity
+):
+    """Expose a current-month figure from the Tracking Budget header."""
+
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_icon = DEFAULT_ICON
+
+    def __init__(
+        self,
+        coordinator: ActualBudgetCoordinator,
+        key: str,
+        label: str,
+        unit: str,
+        unique_source_id: str,
+        prefix: str | None,
+    ) -> None:
+        super().__init__(coordinator)
+        self._key = key
+        self._attr_native_unit_of_measurement = unit
+        self._attr_name = f"{prefix}_{label}" if prefix else label
+        source = f"{unique_source_id}-{prefix}" if prefix else unique_source_id
+        self._attr_unique_id = f"{DOMAIN}-tracking-summary-{source}-{key}".lower()
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._summary is not None
+
+    @property
+    def native_value(self) -> float | None:
+        summary = self._summary
+        return float(getattr(summary, self._key)) if summary is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str | float]:
+        summary = self._summary
+        if summary is None:
+            return {}
+        attributes: dict[str, str | float] = {"current_month": summary.month}
+        budgeted = getattr(summary, f"budgeted_{self._key}", None)
+        if budgeted is not None:
+            attributes["budgeted"] = float(budgeted)
+        return attributes
+
+    @property
+    def _summary(self) -> TrackingSummary | None:
+        data = self.coordinator.data
+        return data.tracking_summary if data is not None else None
+
+
+class ActualBudgetUncategorizedSensor(
+    CoordinatorEntity[ActualBudgetCoordinator], SensorEntity
+):
+    """Count transactions that still need a category."""
+
+    _attr_icon = "mdi:tag-off-outline"
+
+    def __init__(self, coordinator, entry_id: str, prefix: str | None) -> None:
+        super().__init__(coordinator)
+        self._attr_name = (
+            f"{prefix}_uncategorized_transactions" if prefix else "uncategorized_transactions"
+        )
+        self._attr_unique_id = f"{DOMAIN}-uncategorized-transactions-{entry_id}"
+
+    @property
+    def native_value(self) -> int | None:
+        data = self.coordinator.data
+        return data.uncategorized_count if data is not None else None
 
 
 class ActualBudgetLastSyncSensor(CoordinatorEntity[ActualBudgetCoordinator], SensorEntity):

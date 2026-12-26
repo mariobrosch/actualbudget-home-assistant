@@ -12,12 +12,14 @@ from typing import Any
 
 from actual import Actual
 from actual.exceptions import (
+    ActualError,
     AuthorizationError,
     InvalidFile,
     InvalidZipFile,
     UnknownFileId,
 )
-from requests.exceptions import ConnectionError, SSLError
+from requests.exceptions import ConnectionError, RequestException, SSLError
+from sqlalchemy.exc import DBAPIError
 
 from .balances import BudgetData, read_balances
 from .const import CONFIG_CERT, CONFIG_SKIP_VALIDATE_CERT
@@ -41,6 +43,19 @@ def resolve_cert(data: Mapping[str, Any]) -> str | bool | None:
     return cert or None
 
 
+def classify_error(error: Exception) -> str:
+    """Map client exceptions to config-flow and diagnostic error codes."""
+    if isinstance(error, SSLError):
+        return "failed_ssl"
+    if isinstance(error, ConnectionError):
+        return "failed_connection"
+    if isinstance(error, AuthorizationError):
+        return "failed_auth"
+    if isinstance(error, (UnknownFileId, InvalidFile, InvalidZipFile)):
+        return "failed_file"
+    return "failed_unknown"
+
+
 class ActualBudget:
     """Interface to an Actual Budget server.
 
@@ -59,6 +74,7 @@ class ActualBudget:
         self.actual: Actual | None = None
         self.entry_id = entry_id
         self.session_started_at = datetime.datetime.now()
+        self._session_count = 0
         self._lock = threading.RLock()
 
     def _ensure_session(self):
@@ -82,8 +98,13 @@ class ActualBudget:
         if not self.actual:
             self.actual = self._create_session()
             self.session_started_at = now
+            self._session_count += 1
 
         return self.actual.session
+
+    @property
+    def reconnect_count(self) -> int:
+        return max(0, self._session_count - 1)
 
     def _close_session(self) -> None:
         """Dispose of the cached session while holding the session lock."""
@@ -139,7 +160,18 @@ class ActualBudget:
     def _fetch_all_sync(self) -> BudgetData:
         with self._lock:
             session = self._ensure_session()
-            return read_balances(session, datetime.date.today())
+            try:
+                data = read_balances(session, datetime.date.today())
+            except DBAPIError:
+                self._close_session()
+                raise
+            try:
+                build = self.actual.info().build
+                if build is not None:
+                    data.server_version = build.version or None
+            except (ActualError, RequestException, ValueError) as err:
+                _LOGGER.debug("Could not read the Actual server version: %s", err)
+            return data
 
     # -- sync actions -------------------------------------------------------
 
@@ -173,12 +205,6 @@ class ActualBudget:
             with TemporaryDirectory(prefix="ha-actualbudget-") as directory:
                 actual = self._create_session(directory)
                 actual.__exit__(None, None, None)
-        except SSLError:
-            return "failed_ssl"
-        except ConnectionError:
-            return "failed_connection"
-        except AuthorizationError:
-            return "failed_auth"
-        except (UnknownFileId, InvalidFile, InvalidZipFile):
-            return "failed_file"
+        except (ActualError, RequestException, ValueError) as err:
+            return classify_error(err)
         return None

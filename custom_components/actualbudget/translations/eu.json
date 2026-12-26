@@ -1,0 +1,62 @@
+{
+  "title": "actualbudget",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Hasi saioa",
+        "description": "Hasi saioa actualbudget-en",
+        "data": {
+          "endpoint": "actualbudget-en amaiera-puntua",
+          "password": "Pasahitza",
+          "encrypt_password": "Zifratze-pasahitza",
+          "file": "Fitxategiaren IDa",
+          "skip_validate_cert": "Saltatu ziurtagiriaren baliozkotzea",
+          "cert": "Ziurtagiria",
+          "unit": "Unitatea",
+          "prefix": "Entitateen aurrizkia"
+        },
+        "data_description": {
+          "endpoint": "actualbudget zerbitzariaren amaiera-puntua",
+          "password": "actualbudget zerbitzariaren pasahitza",
+          "encrypt_password": "actualbudget fitxategia zifratzeko pasahitza",
+          "file": "actualbudget zerbitzariko fitxategiaren IDa",
+          "cert": "actualbudget zerbitzariaren aukerako ziurtagiria",
+          "unit": "actualbudget zerbitzariaren moneta",
+          "prefix": "Integrazio honek sortutako entitateen aurrizkia"
+        }
+      }
+    },
+    "error": {
+      "failed_file": "Ezin izan da konektatu: fitxategi-ID baliogabea",
+      "failed_unknown": "Ezin izan da konektatu: errore ezezaguna",
+      "failed_connection": "Ezin izan da zerbitzariarekin konektatu",
+      "failed_ssl": "Ezin izan da TLS ziurtagiria egiaztatu",
+      "failed_auth": "Autentifikazioak huts egin du"
+    },
+    "abort": {
+      "already_configured": "Gailua dagoeneko konfiguratuta dago"
+    }
+  },
+  "services": {
+    "bank_sync": {
+      "name": "Sinkronizatu transakzioak",
+      "description": "Lotutako banku-kontu guztietako azken transakzioak deskargatzen ditu eta Actual Budget-en txertatzen ditu.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Actual Budget instantzia",
+          "description": "Hautatu banku-sinkronizazioa egiteko Actual Budget instantzia."
+        }
+      }
+    },
+    "budget_sync": {
+      "name": "Sinkronizatu aurrekontuak",
+      "description": "Zerbitzaritik aurrekontu-fitxategi berriena deskargatzen du eta sentsore-entitateak eguneratzen ditu.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Actual Budget instantzia",
+          "description": "Hautatu aurrekontu-sinkronizazioa egiteko Actual Budget instantzia."
+        }
+      }
+    }
+  }
+}

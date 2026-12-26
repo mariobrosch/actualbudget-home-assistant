@@ -1,6 +1,7 @@
 """The actualbudget integration."""
 
 from __future__ import annotations
+from asyncio import CancelledError
 from urllib.parse import urlparse
 import logging
 
@@ -22,7 +23,7 @@ from .coordinator import ActualBudgetCoordinator
 __version__ = "3.0.0"
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[str] = ["sensor"]
+PLATFORMS: list[str] = ["sensor", "binary_sensor"]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType):
@@ -54,7 +55,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator = ActualBudgetCoordinator(hass, api)
     try:
         await coordinator.async_config_entry_first_refresh()
-    except BaseException:
+    except (Exception, CancelledError):
         await api.close()
         raise
 

@@ -42,12 +42,30 @@ class Account:
     closed: bool
 
 
+@dataclass(frozen=True)
+class TrackingSummary:
+    """Current-month totals shown in Actual's Tracking Budget header."""
+
+    month: str
+    income: Decimal
+    expenses: Decimal
+    budgeted_income: Decimal
+    budgeted_expenses: Decimal
+
+    @property
+    def projected_savings(self) -> Decimal:
+        return self.budgeted_income - self.budgeted_expenses
+
+
 @dataclass
 class BudgetData:
     """Snapshot of all accounts and budgets at a point in time."""
 
     accounts: dict[str, Account] = field(default_factory=dict)
     budgets: dict[str, Budget] = field(default_factory=dict)
+    tracking_summary: TrackingSummary | None = None
+    server_version: str | None = None
+    uncategorized_count: int = 0
 
 
 # The Actual account register sums top-level transactions (including split
@@ -79,8 +97,29 @@ _CATEGORY_SPENDING = text("""
     GROUP BY m.transferId, t.date / 100
 """)
 
+_UNCATEGORIZED_COUNT = text("""
+    SELECT COUNT(*)
+    FROM transactions t
+    JOIN accounts a ON a.id = t.acct
+    LEFT JOIN category_mapping mapping ON mapping.id = t.category
+    LEFT JOIN transactions parent ON t.isChild = 1 AND parent.id = t.parent_id
+    LEFT JOIN transactions counterpart ON counterpart.id = t.transferred_id
+        AND COALESCE(counterpart.tombstone, 0) = 0
+    LEFT JOIN accounts counterpart_account ON counterpart_account.id = counterpart.acct
+    WHERE t.date IS NOT NULL
+        AND mapping.transferId IS NULL
+        AND (t.category IS NULL OR mapping.id IS NOT NULL)
+        AND COALESCE(t.tombstone, 0) = 0
+        AND COALESCE(t.isParent, 0) = 0
+        AND (COALESCE(t.isChild, 0) = 0 OR COALESCE(parent.tombstone, 1) = 0)
+        AND COALESCE(a.tombstone, 0) = 0
+        AND COALESCE(a.offbudget, 0) = 0
+        AND (counterpart.id IS NULL OR counterpart_account.offbudget = 1)
+""")
+
 _CATEGORIES = text("""
-    SELECT c.id, c.name, c.is_income, g.name AS group_name
+    SELECT c.id, c.name, c.is_income, c.hidden, g.name AS group_name,
+        g.is_income AS group_is_income, g.hidden AS group_hidden
     FROM categories c
     JOIN category_groups g ON g.id = c.cat_group AND g.tombstone = 0
     WHERE c.tombstone = 0 AND c.name IS NOT NULL
@@ -176,9 +215,22 @@ def read_balances(session: Session, today: date) -> BudgetData:
         allocations[row.category][row.month] = (row.amount or 0, row.carryover == 1)
 
     categories = session.execute(_CATEGORIES, {"tracking": tracking}).all()
+    income = expenses = budgeted_income = budgeted_expenses = 0
     for category, name in _sensor_names(categories, lambda row: row.group_name):
         category_allocations = allocations[category.id]
         category_spent = spent[category.id]
+        # Tracking totals exclude hidden categories and hidden expense groups.
+        # Use monthly activity, not balances or leftover carryovers.
+        if tracking and not category.hidden:
+            amount, _ = category_allocations.get(current_number, (0, False))
+            activity = category_spent.get(current_number, 0)
+            if category.group_is_income:
+                income += activity
+                budgeted_income += amount
+            elif not category.group_hidden:
+                expenses -= activity
+                budgeted_expenses += amount
+
         balance = 0
         carryover = False
         for month in month_numbers:
@@ -202,4 +254,14 @@ def read_balances(session: Session, today: date) -> BudgetData:
             total_budgeted=float(cents_to_decimal(total_budgeted)),
         )
 
+    if tracking:
+        data.tracking_summary = TrackingSummary(
+            month=str(current_number),
+            income=cents_to_decimal(income),
+            expenses=cents_to_decimal(expenses),
+            budgeted_income=cents_to_decimal(budgeted_income),
+            budgeted_expenses=cents_to_decimal(budgeted_expenses),
+        )
+
+    data.uncategorized_count = session.execute(_UNCATEGORIZED_COUNT).scalar_one()
     return data
