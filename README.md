@@ -9,6 +9,16 @@ Note: It's a work in progress, it should work but it may have some bugs and brea
 - Gets all accounts balance and set it as sensors
 - Gets all budgets and set the current month as sensors (last month and total are set as extra attributes)
 
+The integration also exposes the server version, a connection problem sensor,
+and a count of uncategorized transactions. Tracking Budget files additionally
+show monthly income, monthly expenses, and projected savings. The connection
+sensor remains available during failed refreshes and reports the last attempt,
+error category, and reconnect count.
+
+Each configured budget stores a separate local sync cache. On the first load
+after upgrading from a shared-cache version, the integration downloads a fresh
+copy of the budget.
+
 # Installation
 
 1. Clone this repository and copy `custom_components/actualbudget` into the `custom_components` directory in your Home Assistant configuration directory.

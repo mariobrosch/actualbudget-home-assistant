@@ -12,7 +12,8 @@
           "file": "file id",
           "skip_validate_cert": "Skip certificate validation",
           "cert": "certificate",
-          "unit": "unit"
+          "unit": "unit",
+          "prefix": "Entity name prefix"
         },
         "data_description": {
           "endpoint": "The endpoint of the actualbudget server",
@@ -20,15 +21,17 @@
           "encrypt_password": "The password to encrypt the actualbudget file",
           "file": "The file id of the actualbudget server",
           "cert": "The optional certificate of the actualbudget server",
-          "unit": "The currency of the actualbudget server"
+          "unit": "The currency of the actualbudget server",
+          "prefix": "Prefix for entities created by this integration"
         }
       }
     },
     "error": {
-      "failed_to_connect": "Failed to connect",
-      "failed_cert": "Failed to connect: certificate error",
       "failed_file": "Failed to connect: invalid file id",
-      "failed_unknown": "Failed to connect: unknown error"
+      "failed_unknown": "Failed to connect: unknown error",
+      "failed_connection": "Could not connect to the server",
+      "failed_ssl": "Could not verify the TLS certificate",
+      "failed_auth": "Authentication failed"
     },
     "abort": {
       "already_configured": "Device is already configured"

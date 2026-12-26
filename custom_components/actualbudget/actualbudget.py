@@ -6,17 +6,20 @@ import datetime
 import logging
 import pathlib
 import threading
+from tempfile import TemporaryDirectory
 from collections.abc import Mapping
 from typing import Any
 
 from actual import Actual
 from actual.exceptions import (
+    ActualError,
     AuthorizationError,
     InvalidFile,
     InvalidZipFile,
     UnknownFileId,
 )
-from requests.exceptions import ConnectionError, SSLError
+from requests.exceptions import ConnectionError, RequestException, SSLError
+from sqlalchemy.exc import DBAPIError
 
 from .balances import BudgetData, read_balances
 from .const import CONFIG_CERT, CONFIG_SKIP_VALIDATE_CERT
@@ -40,6 +43,19 @@ def resolve_cert(data: Mapping[str, Any]) -> str | bool | None:
     return cert or None
 
 
+def classify_error(error: Exception) -> str:
+    """Map client exceptions to config-flow and diagnostic error codes."""
+    if isinstance(error, SSLError):
+        return "failed_ssl"
+    if isinstance(error, ConnectionError):
+        return "failed_connection"
+    if isinstance(error, AuthorizationError):
+        return "failed_auth"
+    if isinstance(error, (UnknownFileId, InvalidFile, InvalidZipFile)):
+        return "failed_file"
+    return "failed_unknown"
+
+
 class ActualBudget:
     """Interface to an Actual Budget server.
 
@@ -48,7 +64,7 @@ class ActualBudget:
     refreshes (e.g. poll + manual sync) don't corrupt SQLAlchemy state.
     """
 
-    def __init__(self, hass, endpoint, password, file, cert, encrypt_password):
+    def __init__(self, hass, endpoint, password, file, cert, encrypt_password, *, entry_id=None):
         self.hass = hass
         self.endpoint = endpoint
         self.password = password
@@ -56,8 +72,9 @@ class ActualBudget:
         self.cert = cert
         self.encrypt_password = encrypt_password
         self.actual: Actual | None = None
-        self.file_id = None
+        self.entry_id = entry_id
         self.session_started_at = datetime.datetime.now()
+        self._session_count = 0
         self._lock = threading.RLock()
 
     def _ensure_session(self):
@@ -67,11 +84,7 @@ class ActualBudget:
         """
         now = datetime.datetime.now()
         if self.actual and self.session_started_at + SESSION_TIMEOUT < now:
-            try:
-                self.actual.__exit__(None, None, None)
-            except Exception as err:
-                _LOGGER.warning("Error closing stale Actual session: %s", err)
-            self.actual = None
+            self._close_session()
 
         if self.actual:
             try:
@@ -80,15 +93,37 @@ class ActualBudget:
                     raise RuntimeError("Session not validated")
             except Exception as err:
                 _LOGGER.warning("Existing Actual session invalid, reconnecting: %s", err)
-                self.actual = None
+                self._close_session()
 
         if not self.actual:
             self.actual = self._create_session()
             self.session_started_at = now
+            self._session_count += 1
 
         return self.actual.session
 
-    def _create_session(self) -> Actual:
+    @property
+    def reconnect_count(self) -> int:
+        return max(0, self._session_count - 1)
+
+    def _close_session(self) -> None:
+        """Dispose of the cached session while holding the session lock."""
+        actual, self.actual = self.actual, None
+        if actual is not None:
+            try:
+                actual.__exit__(None, None, None)
+            except Exception:
+                _LOGGER.exception("Error closing Actual session")
+
+    async def close(self) -> None:
+        """Release resources when the config entry is unloaded."""
+        await self.hass.async_add_executor_job(self._close_sync)
+
+    def _close_sync(self) -> None:
+        with self._lock:
+            self._close_session()
+
+    def _create_session(self, test_directory: str | None = None) -> Actual:
         actual = Actual(
             base_url=self.endpoint,
             password=self.password,
@@ -96,15 +131,24 @@ class ActualBudget:
             encryption_password=self.encrypt_password,
             file=self.file,
         )
-        self.file_id = str(actual._file.file_id)
-        actual._data_dir = (
-            pathlib.Path(self.hass.config.path("actualbudget")) / f"{self.file_id}"
-        )
-        _LOGGER.debug(f"Creating budget file on folder {actual._data_dir}")
-        actual.__enter__()
-        result = actual.validate()
-        if not result.data.validated:
-            raise RuntimeError("Session not validated")
+        if test_directory is None:
+            actual._data_dir = (
+                pathlib.Path(self.hass.config.path("actualbudget"))
+                / "entries" / self.entry_id / str(actual._file.file_id)
+            )
+        else:
+            actual._data_dir = pathlib.Path(test_directory)
+
+        try:
+            actual.__enter__()
+            if not actual.validate().data.validated:
+                raise AuthorizationError("Session not validated")
+        except Exception:
+            try:
+                actual.__exit__(None, None, None)
+            except Exception:
+                _LOGGER.exception("Error closing a failed Actual session")
+            raise
         return actual
 
     # -- bulk fetch ---------------------------------------------------------
@@ -116,7 +160,18 @@ class ActualBudget:
     def _fetch_all_sync(self) -> BudgetData:
         with self._lock:
             session = self._ensure_session()
-            return read_balances(session, datetime.date.today())
+            try:
+                data = read_balances(session, datetime.date.today())
+            except DBAPIError:
+                self._close_session()
+                raise
+            try:
+                build = self.actual.info().build
+                if build is not None:
+                    data.server_version = build.version or None
+            except (ActualError, RequestException, ValueError) as err:
+                _LOGGER.debug("Could not read the Actual server version: %s", err)
+            return data
 
     # -- sync actions -------------------------------------------------------
 
@@ -147,16 +202,9 @@ class ActualBudget:
 
     def _test_connection_sync(self):
         try:
-            with self._lock:
-                session = self._ensure_session()
-                if not session:
-                    return "failed_file"
-        except SSLError:
-            return "failed_ssl"
-        except ConnectionError:
-            return "failed_connection"
-        except AuthorizationError:
-            return "failed_auth"
-        except (UnknownFileId, InvalidFile, InvalidZipFile):
-            return "failed_file"
+            with TemporaryDirectory(prefix="ha-actualbudget-") as directory:
+                actual = self._create_session(directory)
+                actual.__exit__(None, None, None)
+        except (ActualError, RequestException, ValueError) as err:
+            return classify_error(err)
         return None

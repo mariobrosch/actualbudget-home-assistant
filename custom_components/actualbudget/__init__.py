@@ -1,6 +1,7 @@
 """The actualbudget integration."""
 
 from __future__ import annotations
+from asyncio import CancelledError
 from urllib.parse import urlparse
 import logging
 
@@ -22,7 +23,7 @@ from .coordinator import ActualBudgetCoordinator
 __version__ = "3.0.0"
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[str] = ["sensor"]
+PLATFORMS: list[str] = ["sensor", "binary_sensor"]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType):
@@ -48,10 +49,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         config[CONFIG_FILE],
         cert,
         config.get(CONFIG_ENCRYPT_PASSWORD),
+        entry_id=entry.entry_id,
     )
 
     coordinator = ActualBudgetCoordinator(hass, api)
-    await coordinator.async_config_entry_first_refresh()
+    try:
+        await coordinator.async_config_entry_first_refresh()
+    except (Exception, CancelledError):
+        await api.close()
+        raise
 
     # Compute a stable source id used for entity unique_ids.
     endpoint = config[CONFIG_ENDPOINT]
@@ -72,5 +78,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
-        hass.data[DOMAIN].pop(entry.entry_id, None)
+        entry_data = hass.data[DOMAIN].pop(entry.entry_id, None)
+        if entry_data is not None:
+            await entry_data["api"].close()
     return unloaded
