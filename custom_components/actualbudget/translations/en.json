@@ -72,6 +72,84 @@
           "description": "Select the Actual Budget instance to perform the budget sync on."
         }
       }
+    },
+    "add_transaction": {
+      "name": "Add transaction",
+      "description": "Add a transaction to an existing account in the selected budget.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Actual Budget instance",
+          "description": "Select the configured budget to write to."
+        },
+        "account": {
+          "name": "Account",
+          "description": "An open account name or ID."
+        },
+        "date": {
+          "name": "Date",
+          "description": "The transaction date."
+        },
+        "amount": {
+          "name": "Amount",
+          "description": "Amount in major currency units. Use a negative amount for an expense."
+        },
+        "payee": {
+          "name": "Payee",
+          "description": "The payee name."
+        },
+        "notes": {
+          "name": "Notes",
+          "description": "Optional transaction notes."
+        },
+        "category": {
+          "name": "Category",
+          "description": "An existing category name or ID."
+        },
+        "imported_id": {
+          "name": "Import ID",
+          "description": "Reuse this ID to skip an existing transaction on the same account."
+        },
+        "cleared": {
+          "name": "Cleared",
+          "description": "Mark the transaction as cleared."
+        }
+      }
+    },
+    "import_transactions": {
+      "name": "Import transactions",
+      "description": "Add a batch of transactions to the selected budget.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Actual Budget instance",
+          "description": "Select the configured budget to write to."
+        },
+        "transactions": {
+          "name": "Transactions",
+          "description": "List of transaction objects using the fields of Add transaction."
+        }
+      }
+    },
+    "set_budget": {
+      "name": "Set budget amount",
+      "description": "Replace the planned amount for an existing category in the selected months.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Actual Budget instance",
+          "description": "Select the configured budget to write to."
+        },
+        "category": {
+          "name": "Category",
+          "description": "An existing category name or ID."
+        },
+        "amount": {
+          "name": "Amount",
+          "description": "New allocation in major currency units."
+        },
+        "months": {
+          "name": "Months",
+          "description": "One or more months in YYYY-MM format."
+        }
+      }
     }
   },
   "selector": {
