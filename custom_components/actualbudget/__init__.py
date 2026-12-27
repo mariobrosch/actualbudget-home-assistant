@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 from asyncio import CancelledError
-from urllib.parse import urlparse
 import logging
 
 from homeassistant.config_entries import ConfigEntry
@@ -10,14 +9,8 @@ from homeassistant.core import (HomeAssistant)
 from homeassistant.helpers.typing import ConfigType
 
 from .actions import register_actions
-from .actualbudget import ActualBudget, resolve_cert
-from .const import (
-    CONFIG_ENCRYPT_PASSWORD,
-    CONFIG_ENDPOINT,
-    CONFIG_FILE,
-    CONFIG_PASSWORD,
-    DOMAIN,
-)
+from .actualbudget import ActualBudget, source_id
+from .const import DOMAIN
 from .coordinator import ActualBudgetCoordinator
 
 __version__ = "3.0.0"
@@ -39,18 +32,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType):
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up the component from a config entry."""
-    config = entry.data
-    cert = resolve_cert(config)
-
-    api = ActualBudget(
-        hass,
-        config[CONFIG_ENDPOINT],
-        config[CONFIG_PASSWORD],
-        config[CONFIG_FILE],
-        cert,
-        config.get(CONFIG_ENCRYPT_PASSWORD),
-        entry_id=entry.entry_id,
-    )
+    api = ActualBudget.from_config(hass, entry.data, entry_id=entry.entry_id)
 
     coordinator = ActualBudgetCoordinator(hass, api)
     try:
@@ -59,15 +41,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await api.close()
         raise
 
-    # Compute a stable source id used for entity unique_ids.
-    endpoint = config[CONFIG_ENDPOINT]
-    parsed = urlparse(endpoint)
-    unique_source_id = f"{parsed.hostname}_{parsed.port}_{config[CONFIG_FILE]}"
-
     hass.data[DOMAIN][entry.entry_id] = {
         "api": api,
         "coordinator": coordinator,
-        "unique_source_id": unique_source_id,
+        "unique_source_id": source_id(entry.data),
     }
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

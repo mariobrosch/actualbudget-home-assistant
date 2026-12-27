@@ -9,6 +9,7 @@ import threading
 from tempfile import TemporaryDirectory
 from collections.abc import Mapping
 from typing import Any
+from urllib.parse import urlparse
 
 from actual import Actual
 from actual.exceptions import (
@@ -18,11 +19,23 @@ from actual.exceptions import (
     InvalidZipFile,
     UnknownFileId,
 )
-from requests.exceptions import ConnectionError, RequestException, SSLError
+from requests.exceptions import ConnectionError, HTTPError, RequestException, SSLError
 from sqlalchemy.exc import DBAPIError
 
 from .balances import BudgetData, read_balances
-from .const import CONFIG_CERT, CONFIG_SKIP_VALIDATE_CERT
+from .const import (
+    AUTH_API_KEY,
+    AUTH_PASSWORD,
+    CONFIG_API_KEY,
+    CONFIG_AUTH_METHOD,
+    CONFIG_CERT,
+    CONFIG_ENCRYPT_PASSWORD,
+    CONFIG_ENDPOINT,
+    CONFIG_FILE,
+    CONFIG_PASSWORD,
+    CONFIG_SKIP_VALIDATE_CERT,
+    CONFIG_SOURCE_ID,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -43,13 +56,25 @@ def resolve_cert(data: Mapping[str, Any]) -> str | bool | None:
     return cert or None
 
 
+def source_id(data: Mapping[str, Any]) -> str:
+    """Return the identity used by existing account and budget sensors."""
+    if CONFIG_SOURCE_ID in data:
+        return data[CONFIG_SOURCE_ID]
+    parsed = urlparse(data[CONFIG_ENDPOINT])
+    return f"{parsed.hostname}_{parsed.port}_{data[CONFIG_FILE]}"
+
+
 def classify_error(error: Exception) -> str:
     """Map client exceptions to config-flow and diagnostic error codes."""
     if isinstance(error, SSLError):
         return "failed_ssl"
     if isinstance(error, ConnectionError):
         return "failed_connection"
-    if isinstance(error, AuthorizationError):
+    if isinstance(error, AuthorizationError) or (
+        isinstance(error, HTTPError)
+        and error.response is not None
+        and error.response.status_code in {401, 403}
+    ):
         return "failed_auth"
     if isinstance(error, (UnknownFileId, InvalidFile, InvalidZipFile)):
         return "failed_file"
@@ -64,10 +89,14 @@ class ActualBudget:
     refreshes (e.g. poll + manual sync) don't corrupt SQLAlchemy state.
     """
 
-    def __init__(self, hass, endpoint, password, file, cert, encrypt_password, *, entry_id=None):
+    def __init__(
+        self, hass, endpoint, password, file, cert, encrypt_password, *,
+        entry_id=None, api_key=None,
+    ):
         self.hass = hass
         self.endpoint = endpoint
         self.password = password
+        self.api_key = api_key
         self.file = file
         self.cert = cert
         self.encrypt_password = encrypt_password
@@ -76,6 +105,21 @@ class ActualBudget:
         self.session_started_at = datetime.datetime.now()
         self._session_count = 0
         self._lock = threading.RLock()
+
+    @classmethod
+    def from_config(cls, hass, data: Mapping[str, Any], *, entry_id=None):
+        """Use legacy password credentials when no auth method is stored."""
+        use_key = data.get(CONFIG_AUTH_METHOD, AUTH_PASSWORD) == AUTH_API_KEY
+        return cls(
+            hass,
+            data[CONFIG_ENDPOINT],
+            None if use_key else data.get(CONFIG_PASSWORD),
+            data[CONFIG_FILE],
+            resolve_cert(data),
+            data.get(CONFIG_ENCRYPT_PASSWORD) or None,
+            entry_id=entry_id,
+            api_key=data.get(CONFIG_API_KEY) if use_key else None,
+        )
 
     def _ensure_session(self):
         """Return a valid Actual session, creating one if needed.
@@ -127,6 +171,7 @@ class ActualBudget:
         actual = Actual(
             base_url=self.endpoint,
             password=self.password,
+            token=self.api_key,
             cert=self.cert,
             encryption_password=self.encrypt_password,
             file=self.file,

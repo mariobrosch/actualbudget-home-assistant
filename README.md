@@ -41,7 +41,9 @@ release from this repository.
 | Field | Required | Value |
 | --- | --- | --- |
 | Endpoint | Yes | Base URL of your Actual Budget server, reachable from Home Assistant |
-| Password | Yes | Actual Budget server password |
+| Authentication method | Yes | Password or budget-scoped API key |
+| Password | With Password | Actual Budget server password |
+| API key | With API key | Key for this budget from Actual Budget 26.12 or later |
 | File | Yes | Budget file ID, sync ID, or unique file name |
 | Encryption password | If enabled | Password for the budget's end-to-end encryption |
 | Unit | Yes | Monetary unit for the sensors, such as `EUR` |
@@ -50,6 +52,21 @@ release from this repository.
 | Skip certificate validation | Optional | Off by default. Keep it off for normally trusted HTTPS servers |
 
 Add a separate entry for each budget. Each entry has its own local SQLite cache.
+
+### API keys and OpenID
+
+In Actual Budget, open the budget and go to **Settings → General → Security →
+API keys → Add key**. Create a key for that budget, then select **API key** in
+the Home Assistant setup form. This works with OpenID-enabled Actual servers,
+including servers that disallow password login for API clients. Home Assistant
+uses the key directly. For shared bank connections, enable the key's shared bank
+sync permission if you use the bank-sync action. [Actual Budget API key documentation](https://actualbudget.org/docs/api/#api-keys)
+
+Existing entries continue to use their saved passwords. To switch methods,
+rotate a key, or change the server URL, open the existing entry's menu under
+**Settings → Devices & services → Actual Budget** and select **Reconfigure**.
+Home Assistant tests the new connection before saving it. Keep the same budget
+when moving an entry to a new URL so its entities continue to represent it.
 
 ## Sensors and actions
 
@@ -79,8 +96,8 @@ refresh the sensors. Both actions take the Actual Budget config entry as
 - Partially included: [connection diagnostics](https://github.com/jlvcm/ha-actualbudget/pull/70).
   Aggregate metrics beyond the Tracking Budget summaries and a recent-transactions
   feed are still open in this project.
-- Still open: [API-key authentication for Actual/OpenID servers](https://github.com/jlvcm/ha-actualbudget/issues/69)
-  and [write actions for transactions and budget amounts](https://github.com/jlvcm/ha-actualbudget/pull/61).
+- Included: [API-key authentication for Actual/OpenID servers](https://github.com/jlvcm/ha-actualbudget/issues/69).
+- Still open: [write actions for transactions and budget amounts](https://github.com/jlvcm/ha-actualbudget/pull/61).
 - For [missing entities](https://github.com/jlvcm/ha-actualbudget/issues/44),
   [SQLite cache collisions](https://github.com/jlvcm/ha-actualbudget/issues/30),
   and [unavailable sensors](https://github.com/jlvcm/ha-actualbudget/issues/32),
