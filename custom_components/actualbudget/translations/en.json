@@ -158,6 +158,29 @@
         "password": "Password",
         "api_key": "API key"
       }
+    },
+    "bank_sync_interval": {
+      "options": {
+        "0": "Off",
+        "15": "Every 15 minutes",
+        "30": "Every 30 minutes",
+        "60": "Every hour",
+        "120": "Every 2 hours",
+        "360": "Every 6 hours",
+        "720": "Every 12 hours",
+        "1440": "Every day"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Automatic bank sync",
+        "description": "Select how often to sync linked bank accounts for this budget.",
+        "data": {
+          "bank_sync_interval": "Automatic bank sync"
+        }
+      }
     }
   }
 }

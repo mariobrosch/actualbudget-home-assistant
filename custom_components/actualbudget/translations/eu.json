@@ -80,6 +80,29 @@
         "password": "Pasahitza",
         "api_key": "API gakoa"
       }
+    },
+    "bank_sync_interval": {
+      "options": {
+        "0": "Desaktibatuta",
+        "15": "15 minutuan behin",
+        "30": "30 minutuan behin",
+        "60": "Orduro",
+        "120": "2 orduan behin",
+        "360": "6 orduan behin",
+        "720": "12 orduan behin",
+        "1440": "Egunero"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Banku-sinkronizazio automatikoa",
+        "description": "Aukeratu aurrekontuari lotutako banku-kontuak zenbatean behin sinkronizatu.",
+        "data": {
+          "bank_sync_interval": "Banku-sinkronizazio automatikoa"
+        }
+      }
     }
   }
 }

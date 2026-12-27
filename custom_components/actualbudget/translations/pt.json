@@ -55,6 +55,29 @@
         "password": "Palavra-passe",
         "api_key": "Chave de API"
       }
+    },
+    "bank_sync_interval": {
+      "options": {
+        "0": "Desativada",
+        "15": "A cada 15 minutos",
+        "30": "A cada 30 minutos",
+        "60": "A cada hora",
+        "120": "A cada 2 horas",
+        "360": "A cada 6 horas",
+        "720": "A cada 12 horas",
+        "1440": "Todos os dias"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Sincronização bancária automática",
+        "description": "Escolha a frequência de sincronização das contas bancárias ligadas a este orçamento.",
+        "data": {
+          "bank_sync_interval": "Sincronização bancária automática"
+        }
+      }
     }
   }
 }
