@@ -52,20 +52,6 @@ SET_BUDGET = vol.Schema({
 })
 
 
-async def _run_sync(
-    coordinator: ActualBudgetCoordinator,
-    action,
-) -> ServiceResponse:
-    """Run a sync action with visible in-progress state for dashboard cards."""
-    coordinator.set_syncing(True)
-    try:
-        response = await action()
-        await coordinator.async_refresh()
-        return response
-    finally:
-        coordinator.set_syncing(False)
-
-
 @callback
 def _get_entry_data(hass: HomeAssistant, config_entry_id: str) -> dict:
     """Return the stored api + coordinator for a loaded config entry."""
@@ -118,7 +104,7 @@ async def handle_bank_sync(call: ServiceCall) -> ServiceResponse:
     entry_data = _get_entry_data(call.hass, entry_id)
     api: ActualBudget = entry_data["api"]
     coordinator: ActualBudgetCoordinator = entry_data["coordinator"]
-    await _run_sync(coordinator, api.run_bank_sync)
+    await coordinator.async_run_sync(api.run_bank_sync)
     _LOGGER.debug("actualbudget.bank_sync completed for entry %s", entry_id)
 
 
@@ -129,13 +115,13 @@ async def handle_budget_sync(call: ServiceCall) -> ServiceResponse:
     entry_data = _get_entry_data(call.hass, entry_id)
     api: ActualBudget = entry_data["api"]
     coordinator: ActualBudgetCoordinator = entry_data["coordinator"]
-    await _run_sync(coordinator, api.run_budget_sync)
+    await coordinator.async_run_sync(api.run_budget_sync)
     _LOGGER.debug("actualbudget.budget_sync completed for entry %s", entry_id)
 
 async def _run_write(call: ServiceCall, operation, *args) -> ServiceResponse:
     entry_data = _get_entry_data(call.hass, call.data[ATTR_CONFIG_ENTRY_ID])
     api: ActualBudget = entry_data["api"]
-    return await _run_sync(entry_data["coordinator"], lambda: api.write(operation, *args))
+    return await entry_data["coordinator"].async_run_sync(lambda: api.write(operation, *args))
 
 
 async def handle_add_transaction(call: ServiceCall) -> ServiceResponse:

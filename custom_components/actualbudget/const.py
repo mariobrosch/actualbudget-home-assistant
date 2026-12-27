@@ -18,3 +18,6 @@ CONFIG_CERT = "cert"
 CONFIG_SKIP_VALIDATE_CERT = "skip_validate_cert"
 CONFIG_ENCRYPT_PASSWORD = "encrypt_password"
 ATTR_CONFIG_ENTRY_ID = "config_entry_id"
+
+OPTION_BANK_SYNC_INTERVAL = "bank_sync_interval"
+BANK_SYNC_INTERVALS = (0, 15, 30, 60, 120, 360, 720, 1440)

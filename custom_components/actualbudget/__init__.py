@@ -4,6 +4,7 @@ from __future__ import annotations
 from asyncio import CancelledError
 import logging
 
+from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import (HomeAssistant)
 from homeassistant.helpers.typing import ConfigType
@@ -48,7 +49,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     }
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    coordinator.start_bank_sync_schedule(entry)
+    if not hasattr(config_entries, "OptionsFlowWithReload"):
+        entry.async_on_unload(entry.add_update_listener(_reload_entry))
     return True
+
+
+async def _reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -57,5 +65,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if unloaded:
         entry_data = hass.data[DOMAIN].pop(entry.entry_id, None)
         if entry_data is not None:
-            await entry_data["api"].close()
+            await entry_data["coordinator"].async_close()
     return unloaded

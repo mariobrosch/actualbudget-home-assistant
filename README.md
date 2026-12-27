@@ -85,6 +85,15 @@ Use `actualbudget.bank_sync` to trigger bank sync for linked accounts and then
 refresh the sensors. Both actions take the Actual Budget config entry as
 `config_entry_id`. New accounts and categories appear after a successful refresh.
 
+### Automatic bank sync
+
+Open **Settings → Devices & services → Actual Budget → Configure** and select
+an **Automatic bank sync** interval for that budget. It is off by default.
+Choose 15 or 30 minutes, 1, 2, 6 or 12 hours, or once a day. Choose an interval
+that fits your bank provider's rate limits. The first automatic sync runs
+after the selected interval. Manual sync remains available. A scheduled sync
+skips its turn if a sync or write for the same budget is already in progress.
+
 ### Write actions
 
 Each write targets the budget selected by `config_entry_id`. Amounts are in

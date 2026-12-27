@@ -55,6 +55,29 @@
         "password": "Adgangskode",
         "api_key": "API-nøgle"
       }
+    },
+    "bank_sync_interval": {
+      "options": {
+        "0": "Fra",
+        "15": "Hvert 15. minut",
+        "30": "Hvert 30. minut",
+        "60": "Hver time",
+        "120": "Hver 2. time",
+        "360": "Hver 6. time",
+        "720": "Hver 12. time",
+        "1440": "Hver dag"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Automatisk banksynkronisering",
+        "description": "Vælg hvor ofte tilknyttede bankkonti skal synkroniseres for dette budget.",
+        "data": {
+          "bank_sync_interval": "Automatisk banksynkronisering"
+        }
+      }
     }
   }
 }

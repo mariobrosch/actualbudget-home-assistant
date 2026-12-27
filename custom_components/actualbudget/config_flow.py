@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 import voluptuous as vol
 
 from homeassistant import config_entries
+from homeassistant.core import callback
 from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
@@ -22,6 +23,7 @@ from .actualbudget import ActualBudget, source_id
 from .const import (
     AUTH_API_KEY,
     AUTH_PASSWORD,
+    BANK_SYNC_INTERVALS,
     CONFIG_API_KEY,
     CONFIG_AUTH_METHOD,
     CONFIG_CERT,
@@ -34,6 +36,7 @@ from .const import (
     CONFIG_SOURCE_ID,
     CONFIG_UNIT,
     DOMAIN,
+    OPTION_BANK_SYNC_INTERVAL,
 )
 
 AUTH_FIELDS = {
@@ -90,6 +93,11 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Configure Actual Budget with a password or a budget-scoped API key."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: config_entries.ConfigEntry):
+        return BankSyncOptionsFlow()
 
     async def async_step_user(self, user_input=None):
         return await self._async_configure("user", DATA_SCHEMA, user_input)
@@ -150,4 +158,34 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id=step_id,
             data_schema=self.add_suggested_values_to_schema(schema, suggestions),
             errors=errors,
+        )
+
+# Older Home Assistant versions use an entry update listener for the reload.
+OptionsFlowBase = getattr(config_entries, "OptionsFlowWithReload", config_entries.OptionsFlow)
+
+
+class BankSyncOptionsFlow(OptionsFlowBase):
+    """Choose how often to sync linked bank accounts for this budget."""
+
+    async def async_step_init(self, user_input=None):
+        if user_input is not None:
+            return self.async_create_entry(
+                title="",
+                data={
+                    **self.config_entry.options,
+                    OPTION_BANK_SYNC_INTERVAL: int(user_input[OPTION_BANK_SYNC_INTERVAL]),
+                },
+            )
+
+        saved = self.config_entry.options.get(OPTION_BANK_SYNC_INTERVAL, 0)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema({
+                vol.Required(OPTION_BANK_SYNC_INTERVAL, default=str(saved)): SelectSelector(
+                    SelectSelectorConfig(
+                        options=[str(minutes) for minutes in BANK_SYNC_INTERVALS],
+                        translation_key="bank_sync_interval",
+                    )
+                ),
+            }),
         )
