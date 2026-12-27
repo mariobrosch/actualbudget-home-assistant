@@ -13,7 +13,9 @@
           "skip_validate_cert": "Skip certificate validation",
           "cert": "certificate",
           "unit": "unit",
-          "prefix": "Entity name prefix"
+          "prefix": "Entity name prefix",
+          "auth_method": "Authentication method",
+          "api_key": "API key"
         },
         "data_description": {
           "endpoint": "The endpoint of the actualbudget server",
@@ -24,6 +26,16 @@
           "unit": "The currency of the actualbudget server",
           "prefix": "Prefix for entities created by this integration"
         }
+      },
+      "reconfigure": {
+        "title": "Reconfigure connection",
+        "description": "Change the server URL or credentials for this budget. Leave the selected credential blank to keep it when the method stays the same.",
+        "data": {
+          "endpoint": "actualbudget endpoint",
+          "auth_method": "Authentication method",
+          "password": "password",
+          "api_key": "API key"
+        }
       }
     },
     "error": {
@@ -31,10 +43,13 @@
       "failed_unknown": "Failed to connect: unknown error",
       "failed_connection": "Could not connect to the server",
       "failed_ssl": "Could not verify the TLS certificate",
-      "failed_auth": "Authentication failed"
+      "failed_auth": "Authentication failed",
+      "invalid_endpoint": "Enter an HTTP or HTTPS server URL.",
+      "missing_credential": "Enter the credential for the selected method."
     },
     "abort": {
-      "already_configured": "Device is already configured"
+      "already_configured": "Device is already configured",
+      "reconfigure_successful": "Connection settings updated."
     }
   },
   "services": {
@@ -56,6 +71,14 @@
           "name": "Actual Budget instance",
           "description": "Select the Actual Budget instance to perform the budget sync on."
         }
+      }
+    }
+  },
+  "selector": {
+    "auth_method": {
+      "options": {
+        "password": "Password",
+        "api_key": "API key"
       }
     }
   }

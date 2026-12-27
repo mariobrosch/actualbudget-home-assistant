@@ -12,7 +12,9 @@
           "file": "id do ficheiro",
           "skip_validate_cert": "Ignorar validação do certificado",
           "cert": "certificado",
-          "unit": "moeda"
+          "unit": "moeda",
+          "auth_method": "Método de autenticação",
+          "api_key": "Chave de API"
         },
         "data_description": {
           "endpoint": "O endpoint do servidor actualbudget",
@@ -22,16 +24,37 @@
           "cert": "O certificado do servidor actualbudget.",
           "unit": "A moeda do servidor/ficheiro actualbudget"
         }
+      },
+      "reconfigure": {
+        "title": "Reconfigurar ligação",
+        "description": "Altere o URL do servidor ou as credenciais deste orçamento. Deixe a credencial em branco para a manter quando usar o mesmo método.",
+        "data": {
+          "endpoint": "endpoint do actualbudget",
+          "auth_method": "Método de autenticação",
+          "password": "palavra-passe",
+          "api_key": "Chave de API"
+        }
       }
     },
     "error": {
       "failed_to_connect": "Ligação falhou",
       "failed_cert": "Certificado inválido",
       "failed_file": "Ficheiro inválido",
-      "failed_unknown": "Falha desconhecida"
+      "failed_unknown": "Falha desconhecida",
+      "invalid_endpoint": "Introduza um URL HTTP ou HTTPS.",
+      "missing_credential": "Introduza a credencial do método selecionado."
     },
     "abort": {
-      "already_configured": "Já configurado"
+      "already_configured": "Já configurado",
+      "reconfigure_successful": "Definições de ligação atualizadas."
+    }
+  },
+  "selector": {
+    "auth_method": {
+      "options": {
+        "password": "Palavra-passe",
+        "api_key": "Chave de API"
+      }
     }
   }
 }

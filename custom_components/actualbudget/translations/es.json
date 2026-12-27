@@ -13,7 +13,9 @@
           "skip_validate_cert": "Omitir la validación del certificado",
           "cert": "Certificado",
           "unit": "Unidad",
-          "prefix": "Prefijo de las entidades"
+          "prefix": "Prefijo de las entidades",
+          "auth_method": "Método de autenticación",
+          "api_key": "Clave de API"
         },
         "data_description": {
           "endpoint": "Punto de conexión del servidor de actualbudget",
@@ -24,6 +26,16 @@
           "unit": "Moneda del servidor de actualbudget",
           "prefix": "Prefijo de las entidades creadas por esta integración"
         }
+      },
+      "reconfigure": {
+        "title": "Reconfigurar conexión",
+        "description": "Cambia la URL del servidor o las credenciales de este presupuesto. Deja el campo de credencial vacío si quieres conservarla y mantienes el mismo método.",
+        "data": {
+          "endpoint": "Punto de conexión de actualbudget",
+          "auth_method": "Método de autenticación",
+          "password": "Contraseña",
+          "api_key": "Clave de API"
+        }
       }
     },
     "error": {
@@ -31,10 +43,13 @@
       "failed_unknown": "No se ha podido conectar: error desconocido",
       "failed_connection": "No se ha podido conectar con el servidor",
       "failed_ssl": "No se ha podido verificar el certificado TLS",
-      "failed_auth": "Error de autenticación"
+      "failed_auth": "Error de autenticación",
+      "invalid_endpoint": "Introduce una URL HTTP o HTTPS.",
+      "missing_credential": "Introduce la credencial del método seleccionado."
     },
     "abort": {
-      "already_configured": "El dispositivo ya está configurado"
+      "already_configured": "El dispositivo ya está configurado",
+      "reconfigure_successful": "Configuración de conexión actualizada."
     }
   },
   "services": {
@@ -56,6 +71,14 @@
           "name": "Instancia de Actual Budget",
           "description": "Selecciona la instancia de Actual Budget en la que ejecutar la sincronización del presupuesto."
         }
+      }
+    }
+  },
+  "selector": {
+    "auth_method": {
+      "options": {
+        "password": "Contraseña",
+        "api_key": "Clave de API"
       }
     }
   }

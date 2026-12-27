@@ -12,7 +12,9 @@
           "file": "fil-id",
           "skip_validate_cert": "Spring certifikatvalidering over",
           "cert": "certifikat",
-          "unit": "Enhed"
+          "unit": "Enhed",
+          "auth_method": "Godkendelsesmetode",
+          "api_key": "API-nøgle"
         },
         "data_description": {
           "endpoint": "Adressen for actualbudget serveren",
@@ -22,16 +24,37 @@
           "cert": "Certifikat til actualbudget serveren",
           "unit": "Møntfod for actualbudget serveren"
         }
+      },
+      "reconfigure": {
+        "title": "Omkonfigurer forbindelse",
+        "description": "Skift serverens URL eller legitimationsoplysninger for dette budget. Lad feltet være tomt for at beholde de nuværende oplysninger med samme metode.",
+        "data": {
+          "endpoint": "actualbudget adresse",
+          "auth_method": "Godkendelsesmetode",
+          "password": "password",
+          "api_key": "API-nøgle"
+        }
       }
     },
     "error": {
       "failed_to_connect": "Forbindelsen fejlede",
       "failed_cert": "Forbindelsen fejlede: Fejl med certifikat",
       "failed_file": "Forbindelsen fejlede: Ugyldigt fil-id",
-      "failed_unknown": "Forbindelsen fejlede: Ukendt fejl"
+      "failed_unknown": "Forbindelsen fejlede: Ukendt fejl",
+      "invalid_endpoint": "Angiv en HTTP- eller HTTPS-URL.",
+      "missing_credential": "Angiv legitimationsoplysninger for den valgte metode."
     },
     "abort": {
-      "already_configured": "Enheden er allerede sat op"
+      "already_configured": "Enheden er allerede sat op",
+      "reconfigure_successful": "Forbindelsesindstillinger opdateret."
+    }
+  },
+  "selector": {
+    "auth_method": {
+      "options": {
+        "password": "Adgangskode",
+        "api_key": "API-nøgle"
+      }
     }
   }
 }

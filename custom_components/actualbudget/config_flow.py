@@ -1,33 +1,63 @@
-"""Config flow for actualbudget integration."""
+"""Configure an Actual Budget server and its budget credentials."""
 
 from __future__ import annotations
 
-import logging
-import voluptuous as vol
+from collections.abc import Mapping
+from typing import Any
 from urllib.parse import urlparse
 
-from homeassistant import config_entries
+import voluptuous as vol
 
-from .actualbudget import ActualBudget, resolve_cert
-from .const import (
-    DOMAIN,
-    CONFIG_ENDPOINT,
-    CONFIG_PASSWORD,
-    CONFIG_FILE,
-    CONFIG_CERT,
-    CONFIG_SKIP_VALIDATE_CERT,
-    CONFIG_ENCRYPT_PASSWORD,
-    CONFIG_UNIT,
-    CONFIG_PREFIX,
+from homeassistant import config_entries
+from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
 )
 
-_LOGGER = logging.getLogger(__name__)
-_LOGGER.setLevel(logging.DEBUG)
+from .actualbudget import ActualBudget, source_id
+from .const import (
+    AUTH_API_KEY,
+    AUTH_PASSWORD,
+    CONFIG_API_KEY,
+    CONFIG_AUTH_METHOD,
+    CONFIG_CERT,
+    CONFIG_ENCRYPT_PASSWORD,
+    CONFIG_ENDPOINT,
+    CONFIG_FILE,
+    CONFIG_PASSWORD,
+    CONFIG_PREFIX,
+    CONFIG_SKIP_VALIDATE_CERT,
+    CONFIG_SOURCE_ID,
+    CONFIG_UNIT,
+    DOMAIN,
+)
 
-DATA_SCHEMA = vol.Schema(
+AUTH_FIELDS = {
+    vol.Required(CONFIG_ENDPOINT): str,
+    vol.Required(CONFIG_AUTH_METHOD, default=AUTH_PASSWORD): SelectSelector(
+        SelectSelectorConfig(
+            options=[
+                SelectOptionDict(value=AUTH_PASSWORD, label="Password"),
+                SelectOptionDict(value=AUTH_API_KEY, label="API key"),
+            ],
+            translation_key="auth_method",
+        )
+    ),
+    vol.Optional(CONFIG_PASSWORD): TextSelector(
+        TextSelectorConfig(type=TextSelectorType.PASSWORD)
+    ),
+    vol.Optional(CONFIG_API_KEY): TextSelector(
+        TextSelectorConfig(type=TextSelectorType.PASSWORD)
+    ),
+}
+
+RECONFIGURE_SCHEMA = vol.Schema(AUTH_FIELDS)
+DATA_SCHEMA = RECONFIGURE_SCHEMA.extend(
     {
-        vol.Required(CONFIG_ENDPOINT): str,
-        vol.Required(CONFIG_PASSWORD): str,
         vol.Required(CONFIG_FILE): str,
         vol.Required(CONFIG_UNIT, default="€"): str,
         vol.Required(CONFIG_SKIP_VALIDATE_CERT, default=False): bool,
@@ -38,47 +68,86 @@ DATA_SCHEMA = vol.Schema(
 )
 
 
+def _with_credentials(
+    previous: Mapping[str, Any], user_input: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Retain a credential only when the user keeps the same auth method."""
+    method = user_input.get(CONFIG_AUTH_METHOD, AUTH_PASSWORD)
+    credential_field = CONFIG_API_KEY if method == AUTH_API_KEY else CONFIG_PASSWORD
+    credential = user_input.get(credential_field)
+    if not credential and method == previous.get(CONFIG_AUTH_METHOD, AUTH_PASSWORD):
+        credential = previous.get(credential_field)
+
+    config = {**previous, **user_input, CONFIG_AUTH_METHOD: method}
+    config.pop(CONFIG_PASSWORD, None)
+    config.pop(CONFIG_API_KEY, None)
+    if credential:
+        config[credential_field] = credential
+    return config
+
+
 class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """actualbudget config flow."""
+    """Configure Actual Budget with a password or a budget-scoped API key."""
 
     VERSION = 1
-    CONNECTION_CLASS = config_entries.CONN_CLASS_CLOUD_POLL
 
     async def async_step_user(self, user_input=None):
-        """Handle a flow initialized by the user interface."""
-        _LOGGER.debug("Starting async_step_user...")
+        return await self._async_configure("user", DATA_SCHEMA, user_input)
 
-        if user_input is None:
-            return self.async_show_form(step_id="user", data_schema=DATA_SCHEMA)
-
-        unique_id = (
-            user_input[CONFIG_ENDPOINT].lower() + "_" + user_input[CONFIG_FILE].lower()
+    async def async_step_reconfigure(self, user_input=None):
+        return await self._async_configure(
+            "reconfigure", RECONFIGURE_SCHEMA, user_input, self._get_reconfigure_entry()
         )
-        endpoint = user_input[CONFIG_ENDPOINT]
-        domain = urlparse(endpoint).hostname
-        port = urlparse(endpoint).port
-        password = user_input[CONFIG_PASSWORD]
-        file = user_input[CONFIG_FILE]
-        cert = resolve_cert(user_input)
-        encrypt_password = user_input.get(CONFIG_ENCRYPT_PASSWORD)
 
-        await self.async_set_unique_id(unique_id)
-        self._abort_if_unique_id_configured()
+    async def _async_configure(self, step_id, schema, user_input, entry=None):
+        previous = entry.data if entry is not None else {}
+        errors = {}
+        if user_input is not None:
+            config = _with_credentials(previous, user_input)
+            endpoint = config[CONFIG_ENDPOINT].strip().rstrip("/")
+            config[CONFIG_ENDPOINT] = endpoint
+            try:
+                parsed = urlparse(endpoint)
+                port = parsed.port
+                if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+                    raise ValueError
+            except ValueError:
+                errors[CONFIG_ENDPOINT] = "invalid_endpoint"
 
-        error = await self._test_connection(
-            endpoint, password, file, cert, encrypt_password
+            credential_field = (
+                CONFIG_API_KEY if config[CONFIG_AUTH_METHOD] == AUTH_API_KEY else CONFIG_PASSWORD
+            )
+            if not config.get(credential_field):
+                errors[credential_field] = "missing_credential"
+
+            if not errors:
+                file = config[CONFIG_FILE]
+                unique_id = f"{endpoint.lower()}_{file.lower()}"
+                if entry is None:
+                    await self.async_set_unique_id(unique_id)
+                    self._abort_if_unique_id_configured()
+                elif any(
+                    other.entry_id != entry.entry_id and other.unique_id == unique_id
+                    for other in self._async_current_entries(include_ignore=False)
+                ):
+                    return self.async_abort(reason="already_configured")
+
+                if error := await ActualBudget.from_config(self.hass, config).test_connection():
+                    errors["base"] = error
+                elif entry is not None:
+                    config[CONFIG_SOURCE_ID] = source_id(previous)
+                    return self.async_update_reload_and_abort(
+                        entry, unique_id=unique_id, data=config
+                    )
+                else:
+                    host = f"{parsed.hostname}:{port}" if port is not None else parsed.hostname
+                    return self.async_create_entry(title=f"{host} {file}", data=config)
+
+        suggestions = {**previous, **(user_input or {})}
+        for field in (CONFIG_PASSWORD, CONFIG_API_KEY, CONFIG_ENCRYPT_PASSWORD):
+            suggestions.pop(field, None)
+        return self.async_show_form(
+            step_id=step_id,
+            data_schema=self.add_suggested_values_to_schema(schema, suggestions),
+            errors=errors,
         )
-        if error:
-            return self.async_show_form(
-                step_id="user", data_schema=DATA_SCHEMA, errors={"base": error}
-            )
-        else:
-            return self.async_create_entry(
-                title=f"{domain}:{port} {file}",
-                data=user_input,
-            )
-
-    async def _test_connection(self, endpoint, password, file, cert, encrypt_password):
-        """Return true if gas station exists."""
-        api = ActualBudget(self.hass, endpoint, password, file, cert, encrypt_password)
-        return await api.test_connection()

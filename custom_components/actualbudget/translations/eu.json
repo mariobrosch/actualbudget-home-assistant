@@ -13,7 +13,9 @@
           "skip_validate_cert": "Saltatu ziurtagiriaren baliozkotzea",
           "cert": "Ziurtagiria",
           "unit": "Unitatea",
-          "prefix": "Entitateen aurrizkia"
+          "prefix": "Entitateen aurrizkia",
+          "auth_method": "Autentifikazio-metodoa",
+          "api_key": "API gakoa"
         },
         "data_description": {
           "endpoint": "actualbudget zerbitzariaren amaiera-puntua",
@@ -24,6 +26,16 @@
           "unit": "actualbudget zerbitzariaren moneta",
           "prefix": "Integrazio honek sortutako entitateen aurrizkia"
         }
+      },
+      "reconfigure": {
+        "title": "Konexioa berriro konfiguratu",
+        "description": "Aldatu aurrekontu honen zerbitzariaren URLa edo kredentzialak. Metodo bera mantentzen baduzu, utzi kredentziala hutsik lehengoa erabiltzeko.",
+        "data": {
+          "endpoint": "actualbudget-en amaiera-puntua",
+          "auth_method": "Autentifikazio-metodoa",
+          "password": "Pasahitza",
+          "api_key": "API gakoa"
+        }
       }
     },
     "error": {
@@ -31,10 +43,13 @@
       "failed_unknown": "Ezin izan da konektatu: errore ezezaguna",
       "failed_connection": "Ezin izan da zerbitzariarekin konektatu",
       "failed_ssl": "Ezin izan da TLS ziurtagiria egiaztatu",
-      "failed_auth": "Autentifikazioak huts egin du"
+      "failed_auth": "Autentifikazioak huts egin du",
+      "invalid_endpoint": "Sartu HTTP edo HTTPS URL bat.",
+      "missing_credential": "Sartu hautatutako metodoaren kredentziala."
     },
     "abort": {
-      "already_configured": "Gailua dagoeneko konfiguratuta dago"
+      "already_configured": "Gailua dagoeneko konfiguratuta dago",
+      "reconfigure_successful": "Konexioaren ezarpenak eguneratu dira."
     }
   },
   "services": {
@@ -56,6 +71,14 @@
           "name": "Actual Budget instantzia",
           "description": "Hautatu aurrekontu-sinkronizazioa egiteko Actual Budget instantzia."
         }
+      }
+    }
+  },
+  "selector": {
+    "auth_method": {
+      "options": {
+        "password": "Pasahitza",
+        "api_key": "API gakoa"
       }
     }
   }
