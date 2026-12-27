@@ -240,6 +240,26 @@ class ActualBudget:
             self._ensure_session()
             self.actual.sync()
 
+    async def write(self, operation, *args) -> dict:
+        """Apply and sync a write using a disposable copy of the budget."""
+        return await self.hass.async_add_executor_job(self._write_sync, operation, args)
+
+    def _write_sync(self, operation, args) -> dict:
+        with self._lock, TemporaryDirectory(prefix="ha-actualbudget-write-") as directory:
+            actual = self._create_session(directory)
+            try:
+                if not actual._file.group_id:
+                    raise InvalidFile("The Actual budget does not have a sync ID")
+                response = operation(actual.session, *args)
+                actual.commit()
+            finally:
+                try:
+                    actual.__exit__(None, None, None)
+                finally:
+                    # A failed network commit may already have reached the server.
+                    self._close_session()
+            return response
+
     # -- connection test ----------------------------------------------------
 
     async def test_connection(self):

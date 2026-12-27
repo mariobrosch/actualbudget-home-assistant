@@ -85,6 +85,45 @@ Use `actualbudget.bank_sync` to trigger bank sync for linked accounts and then
 refresh the sensors. Both actions take the Actual Budget config entry as
 `config_entry_id`. New accounts and categories appear after a successful refresh.
 
+### Write actions
+
+Each write targets the budget selected by `config_entry_id`. Amounts are in
+major currency units with up to two decimals. Transaction expenses use negative
+amounts. Use an existing account or category name, or its ID if names are
+ambiguous.
+
+```yaml
+action: actualbudget.add_transaction
+data:
+  config_entry_id: YOUR_CONFIG_ENTRY_ID
+  account: Checking
+  date: "2026-12-27"
+  amount: -12.34
+  payee: Grocery store
+  category: Groceries
+  imported_id: home-assistant-groceries-2026-12-27
+```
+
+`actualbudget.import_transactions` takes a `transactions` list with the same
+transaction fields. Supply a stable `imported_id` for retries. An exact match on
+the same account is skipped and returned in the optional response. A transaction
+without an import ID is added on every call. Write actions accept the optional
+Home Assistant action response and refresh the sensors after a successful write.
+
+```yaml
+action: actualbudget.set_budget
+data:
+  config_entry_id: YOUR_CONFIG_ENTRY_ID
+  category: Groceries
+  amount: 350
+  months:
+    - "2027-01"
+    - "2027-02"
+```
+
+`set_budget` replaces the category allocation for each specified month in an
+Envelope or Tracking Budget. Existing carryover settings are preserved.
+
 ## Upstream coverage
 
 - Included: [balance fixes](https://github.com/jlvcm/ha-actualbudget/pull/66),
@@ -97,7 +136,8 @@ refresh the sensors. Both actions take the Actual Budget config entry as
   Aggregate metrics beyond the Tracking Budget summaries and a recent-transactions
   feed are still open in this project.
 - Included: [API-key authentication for Actual/OpenID servers](https://github.com/jlvcm/ha-actualbudget/issues/69).
-- Still open: [write actions for transactions and budget amounts](https://github.com/jlvcm/ha-actualbudget/pull/61).
+- Included from [the write-action proposal](https://github.com/jlvcm/ha-actualbudget/pull/61):
+  adding and importing transactions and setting monthly category allocations.
 - For [missing entities](https://github.com/jlvcm/ha-actualbudget/issues/44),
   [SQLite cache collisions](https://github.com/jlvcm/ha-actualbudget/issues/30),
   and [unavailable sensors](https://github.com/jlvcm/ha-actualbudget/issues/32),
