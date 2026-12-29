@@ -315,6 +315,13 @@ class ActualOverzicht extends HTMLElement {
         const details=t.transfer ? ['Interne overboeking'] : [t.account,t.category];
         item.querySelector('small').textContent =
           [t.date.split('-').reverse().join('-'),...details].filter(Boolean).join(' · ');
+        if (t.possible_duplicate) {
+          const warning=document.createElement('small');
+          warning.textContent='⚠ Mogelijk dubbel';
+          warning.style.fontWeight='600';
+          warning.style.color='var(--primary-text-color)';
+          item.querySelector('.grow').append(warning);
+        }
         const amount = item.querySelector('b');
         amount.textContent = t.transfer ? money(Math.abs(t.amount)) : (t.amount>0?'+':'')+money(t.amount);
         if (!t.transfer && t.amount>0) amount.style.color='var(--success-color,#21966d)';

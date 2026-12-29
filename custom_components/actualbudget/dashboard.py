@@ -31,12 +31,16 @@ TRANSFER_JOIN = """
 def recent(session, today):
     """Build both five-row views, keeping the latest side of each visible pair."""
     rows = session.execute(text(f"""
-        SELECT t.id, t.date, t.amount, a.name AS account, p.name AS payee,
+        SELECT t.id, t.acct, t.financial_id, t.transferred_id,
+               t.date, t.amount, a.name AS account, p.name AS payee,
+               peer.acct AS peer_account, peer.date AS peer_date,
+               peer.financial_id AS peer_import_id, peer_payee.name AS peer_name,
                CASE WHEN t.isParent = 1 THEN 'Split' ELSE c.name END AS category,
                CASE WHEN other.closed = 0 AND peer.date <= :today THEN other.name END AS partner,
                peer.id AS peer_id
         FROM transactions t JOIN accounts a ON a.id = t.acct
         {TRANSFER_JOIN}
+        LEFT JOIN payees peer_payee ON peer_payee.id = peer.description
         LEFT JOIN payees p ON p.id = t.description
         LEFT JOIN category_mapping m ON m.id = t.category
         LEFT JOIN categories c ON c.id = COALESCE(m.transferId, t.category)
@@ -48,19 +52,34 @@ def recent(session, today):
     """), {"today": date_to_int(today)})
     latest, external = [], []
     paired = set()
+    seen = {}
+
+    def check(item, account, day, cents, payee, import_id):
+        keys = [("details", account, day, cents, (payee or "").strip().casefold())]
+        if import_id:
+            keys.append(("import", account, import_id))
+        for key in keys:
+            previous = seen.setdefault(key, item)
+            if previous is not item:
+                previous["possible_duplicate"] = item["possible_duplicate"] = True
+
     for r in rows:
         if r.id in paired:
             continue
-        item = dict(date=int_to_date(r.date).isoformat(), amount=money(r.amount),
+        item = dict(transaction_id=r.id, imported_id=r.financial_id,
+                    transferred_id=r.transferred_id, possible_duplicate=False,
+                    date=int_to_date(r.date).isoformat(), amount=money(r.amount),
                     account=r.account, label=r.payee or r.account, category=r.category)
         if r.partner is not None:
             if len(latest) == 5:
                 continue
             paired.add(r.peer_id)
+            check(item, r.peer_account, r.peer_date, -r.amount, r.peer_name, r.peer_import_id)
             source, target = (r.account, r.partner) if r.amount < 0 else (r.partner, r.account)
             item.update(transfer=True, label=f"{source} → {target}", category=None)
         else:
             external.append(item)
+        check(item, r.acct, r.date, r.amount, r.payee, r.financial_id)
         if len(latest) < 5:
             latest.append(item)
         if len(external) == 5:

@@ -193,12 +193,17 @@ class BalanceQueryTests(unittest.TestCase):
                 "('y','a',-200,20261222,NULL,'c',0,0,0),"
                 "('z','a',-300,20261221,NULL,'c',0,0,0)"
             )
+            conn.exec_driver_sql("UPDATE transactions SET financial_id='bank-1' WHERE id='one'")
         with Session(engine) as session:
             data = read_balances(session, date(2026, 12, 26))
         feed = data.dashboard["recent_transactions"][1]
         latest = feed["recent_transactions"]
         self.assertEqual(latest[0]["label"], "Checking → Savings")
         self.assertTrue(latest[0]["transfer"])
+        self.assertEqual(latest[0]["transferred_id"], "out")
+        self.assertEqual([r["possible_duplicate"] for r in latest], [False, True, True, False, False])
+        self.assertEqual({r["transaction_id"]: r["imported_id"] for r in latest[1:3]},
+                         {"one": "bank-1", "two": None})
         self.assertEqual([t["amount"] for t in latest], [100, 100, 100, -1, -2])
         self.assertEqual([t["amount"] for t in feed["without_transfers"]], [100, 100, -1, -2, -3])
         self.assertEqual(data.dashboard["monthly_spending"][0], 6)

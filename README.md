@@ -52,6 +52,20 @@ Two positive deposits stay separate. Check the account registers in Actual
 if they look duplicated. The integration does not edit or delete those entries.
 Linked internal transfers are excluded from budget income and spending totals.
 
+### Checking possible duplicates
+
+From v4.5.5, **Mogelijk dubbel** flags recent entries on the same account
+with the same nonempty import ID or matching date, signed amount and payee
+(including missing payees). The check covers the two recent lists and linked
+transfer sides. Legitimate repeated payments can match. No records are changed.
+
+In **Developer Tools → States**, inspect the recent transactions sensor.
+Each entry shows `transaction_id` (Actual record), `imported_id` (bank reference,
+if available), `transferred_id` (linked transaction, if present) and
+`possible_duplicate`. For a combined transfer the IDs refer to the displayed
+side. Compare these privately with the account register before editing anything.
+Users with access to the live sensor can see these identifiers.
+
 ### Optional manual configuration
 
 Existing v4.5.0 cards continue to work. A previously added JavaScript resource
