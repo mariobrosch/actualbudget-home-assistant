@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlparse
 
-from actual import Actual
+from homeassistant.exceptions import HomeAssistantError
 from actual.exceptions import (
     ActualError,
     AuthorizationError,
@@ -22,6 +22,7 @@ from actual.exceptions import (
 from requests.exceptions import ConnectionError, HTTPError, RequestException, SSLError
 from sqlalchemy.exc import DBAPIError
 
+from .bank_sync import BankCompatibleActual as Actual, sync_error
 from .balances import BudgetData, read_balances
 from .const import (
     AUTH_API_KEY,
@@ -222,7 +223,10 @@ class ActualBudget:
 
     async def run_bank_sync(self) -> None:
         """Trigger a bank sync on the Actual server and commit."""
-        await self.hass.async_add_executor_job(self._run_bank_sync)
+        try:
+            await self.hass.async_add_executor_job(self._run_bank_sync)
+        except Exception as exc:
+            raise HomeAssistantError(sync_error(exc)) from None
 
     def _run_bank_sync(self) -> None:
         with self._lock:

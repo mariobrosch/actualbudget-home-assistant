@@ -167,6 +167,18 @@ Use `actualbudget.bank_sync` to trigger bank sync for linked accounts and then
 refresh the sensors. Both actions take the Actual Budget config entry as
 `config_entry_id`. New accounts and categories appear after a successful refresh.
 
+### Bank sync compatibility
+
+The integration connects directly to Actual Server through `actualpy`.
+No separate Actual HTTP API container is required. Budget sync downloads
+the budget. Bank sync also contacts the linked providers through Actual Server.
+
+Version 4.5.3 accepts ISO 20022 balance codes such as `ITAV` (interim available)
+and `CLBD` (closing booked). Existing amounts and transaction data are unchanged.
+Unknown balance types still fail validation. Bank sync errors are reported
+without including raw bank responses. After updating, restart Home Assistant
+and run **Developer Tools → Actions → actualbudget.bank_sync** to retry.
+
 ### Automatic bank sync
 
 Open **Settings → Devices & services → Actual Budget → Configure** and select
