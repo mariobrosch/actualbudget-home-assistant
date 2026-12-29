@@ -36,6 +36,12 @@ async def async_setup_entry(
         ActualBudgetServerVersionSensor(coordinator, config_entry.entry_id, prefix),
         ActualBudgetUncategorizedSensor(coordinator, config_entry.entry_id, prefix),
     ]
+    entities.extend(
+        DashboardSensor(coordinator, config_entry.entry_id, prefix, key, unit)
+        for key in ("total_balance", "monthly_budget", "monthly_spending",
+                    "monthly_remaining", "month_end_balance", "recent_transactions",
+                    "upcoming_payments")
+    )
     async_add_entities(entities)
     known_accounts: set[str] = set()
     known_budgets: set[str] = set()
@@ -346,3 +352,33 @@ class ActualBudgetLastSyncSensor(CoordinatorEntity[ActualBudgetCoordinator], Sen
     @property
     def available(self) -> bool:
         return True
+
+
+class DashboardSensor(CoordinatorEntity[ActualBudgetCoordinator], SensorEntity):
+    """Expose one dashboard metric per budget."""
+
+    _unrecorded_attributes = frozenset({"recent_transactions", "payments", "daily"})
+
+    def __init__(self, coordinator, entry_id, prefix, key, unit):
+        super().__init__(coordinator)
+        self.key = key
+        self._attr_unique_id = f"{DOMAIN}-dashboard-{entry_id}-{key}"
+        self._attr_name = f"{prefix}_{key}" if prefix else key
+        self._attr_icon = DEFAULT_ICON
+        if key in ("recent_transactions", "upcoming_payments"):
+            self._attr_entity_registry_enabled_default = False
+            self._attr_icon = "mdi:format-list-bulleted"
+        else:
+            self._attr_device_class = SensorDeviceClass.MONETARY
+            self._attr_native_unit_of_measurement = unit
+
+    @property
+    def native_value(self):
+        value, attributes = self.coordinator.data.dashboard.get(self.key, (None, {}))
+        if self.key in ("recent_transactions", "upcoming_payments") and attributes:
+            return len(next(iter(attributes.values())))
+        return value
+
+    @property
+    def extra_state_attributes(self):
+        return self.coordinator.data.dashboard.get(self.key, (None, {}))[1]

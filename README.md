@@ -4,6 +4,69 @@ Monitor your Actual Budget accounts and categories in Home Assistant and trigger
 syncs from dashboards or automations. This standalone integration is based on
 [jlvcm/ha-actualbudget](https://github.com/jlvcm/ha-actualbudget).
 
+## Dashboard card
+
+The integration includes a Dutch-language Lovelace card that follows the Home
+Assistant theme. These browser screenshots use sample data and placeholder icons.
+
+<p>
+  <img src="docs/light.png" width="43%" alt="Light theme with balance, monthly spending, accounts and payments">
+  <img src="docs/dark.png" width="43%" alt="The same dashboard in dark mode">
+</p>
+
+1. Restart Home Assistant after installing the integration. In your profile,
+   enable Advanced Mode if the Resources menu is hidden.
+2. Open **Settings → Dashboards → ⋮ → Resources** and add
+   `/actualbudget/actualbudget-card.js` as a **JavaScript module**. Reload the browser.
+3. For transaction and schedule details, enable **Recent transactions** and
+   **Upcoming payments** under the integration's entities. Both default to off.
+   Their list attributes are excluded from Recorder. Anyone with access to
+   the live entities can still see account names, payees and amounts.
+4. Add a **Manual** dashboard card. Replace the example entity IDs with IDs
+   from one budget, including any prefix. Use expense categories only.
+
+```yaml
+type: custom:actualbudget-card
+accounts:
+  - sensor.betaalrekening
+  - sensor.spaarrekening
+categories:
+  - sensor.budget_boodschappen
+  - sensor.budget_vervoer
+  - sensor.budget_vrije_tijd
+balance: sensor.total_balance
+budget: sensor.monthly_budget
+spending: sensor.monthly_spending
+forecast: sensor.month_end_balance
+transactions: sensor.recent_transactions
+payments: sensor.upcoming_payments
+names:
+  sensor.budget_boodschappen: Boodschappen
+  sensor.budget_vervoer: Vervoer
+  sensor.budget_vrije_tijd: Vrije tijd
+```
+
+Only `accounts` and `categories` are required. Tap a row to inspect the entity.
+Omit optional feeds to hide them. Without the summary sensors the card totals
+the selected rows. With them the header covers the whole budget.
+
+| Sensor | Scope |
+| --- | --- |
+| Total balance | Sum of open, on-budget account registers |
+| Monthly budget | Allocations to visible expense categories this month, excluding carryover |
+| Monthly spending | Net categorized spending in those categories. Attributes include daily totals, the full previous month and the difference |
+| Monthly remaining | Monthly budget minus monthly spending |
+| Recent transactions | Up to five latest posted entries through today on open budget accounts, including transfers. Splits appear once |
+| Upcoming payments | Fixed, signed payments and receipts for the next 31 days, including today |
+| Month end balance | Total balance plus those scheduled amounts through month end |
+
+The forecast is an estimate. It assumes fixed amounts with a specific open
+budget account and a supported one-time or recurring date. Internal transfers,
+variable amounts and unscheduled spending are excluded from the projection.
+A matching schedule ID and date suppress an already booked occurrence.
+An early or late posting may therefore be counted twice. The comparison uses
+the entire previous month, even partway through the current month.
+
 ## Install or update
 
 ### Marketplace
@@ -142,8 +205,6 @@ Envelope or Tracking Budget. Existing carryover settings are preserved.
   and [Spanish](https://github.com/jlvcm/ha-actualbudget/pull/71) and
   [Basque](https://github.com/jlvcm/ha-actualbudget/pull/72) translations.
 - Partially included: [connection diagnostics](https://github.com/jlvcm/ha-actualbudget/pull/70).
-  Aggregate metrics beyond the Tracking Budget summaries and a recent-transactions
-  feed are still open in this project.
 - Included: [API-key authentication for Actual/OpenID servers](https://github.com/jlvcm/ha-actualbudget/issues/69).
 - Included from [the write-action proposal](https://github.com/jlvcm/ha-actualbudget/pull/61):
   adding and importing transactions and setting monthly category allocations.

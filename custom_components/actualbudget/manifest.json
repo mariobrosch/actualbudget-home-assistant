@@ -4,7 +4,7 @@
   "categories": ["finance"],
   "codeowners": ["@mariobrosch"],
   "config_flow": true,
-  "dependencies": [],
+  "dependencies": ["http"],
   "documentation": "https://github.com/mariobrosch/actualbudget-home-assistant/blob/main/README.md",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/mariobrosch/actualbudget-home-assistant/issues",

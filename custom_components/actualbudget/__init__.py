@@ -3,6 +3,8 @@
 from __future__ import annotations
 from asyncio import CancelledError
 import logging
+from pathlib import Path
+from homeassistant.components.http import StaticPathConfig
 
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntry
@@ -26,6 +28,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType):
 
     hass.data.setdefault(DOMAIN, {})
 
+    await hass.http.async_register_static_paths([
+        StaticPathConfig("/actualbudget/actualbudget-card.js",
+                         str(Path(__file__).with_name("actualbudget-card.js")), False)
+    ])
     register_actions(hass)
 
     return True

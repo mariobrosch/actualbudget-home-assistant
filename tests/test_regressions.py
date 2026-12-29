@@ -146,3 +146,26 @@ class BalanceQueryTests(unittest.TestCase):
         self.assertEqual(data.tracking_summary.expenses, 4)
         self.assertEqual(data.tracking_summary.projected_savings, 800)
         self.assertEqual(data.accounts["Loan"].balance, -250000)
+        self.assertEqual(data.dashboard["monthly_budget"][0], 200)
+        self.assertEqual(data.dashboard["monthly_remaining"][0], 196)
+        self.assertEqual(data.dashboard["monthly_spending"][1]["daily"]["2026-12-01"], 4)
+        self.assertEqual(data.dashboard["total_balance"][0], 983)
+        self.assertEqual(len(data.dashboard["recent_transactions"][1]["recent_transactions"]), 5)
+
+    def test_fixed_payment_forecast(self):
+        import json
+        engine = create_engine("sqlite://")
+        self.addCleanup(engine.dispose)
+        SQLModel.metadata.create_all(engine)
+        with engine.begin() as conn:
+            conn.exec_driver_sql("INSERT INTO accounts (id,name,offbudget,closed,tombstone) "
+                                 "VALUES ('a','Checking',0,0,0)")
+            conditions = [{"field": key, "value": value, "op": "is"} for key, value in
+                          (("acct", "a"), ("amount", -1250), ("date", "2026-12-28"))]
+            conn.exec_driver_sql("INSERT INTO rules (id,conditions) VALUES ('r',?)",
+                                 (json.dumps(conditions),))
+            conn.exec_driver_sql("INSERT INTO schedules (id,rule,name) VALUES ('s','r','Bill')")
+        with Session(engine) as session:
+            data = read_balances(session, date(2026, 12, 26))
+            self.assertEqual(data.dashboard["month_end_balance"][0], -12.5)
+            self.assertEqual(data.dashboard["upcoming_payments"][1]["payments"][0]["label"], "Bill")
