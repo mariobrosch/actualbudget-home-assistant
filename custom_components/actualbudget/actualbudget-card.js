@@ -86,7 +86,8 @@ class ActualBudgetEditor extends HTMLElement {
       }
     };
     section('Rekeningen',group.accounts);
-    for (const [key,label] of [['hide_empty','Verberg categorieën zonder budget en uitgaven'],
+    for (const [key,label] of [['hide_transfers','Verberg interne overboekingen'],
+                               ['hide_empty','Verberg categorieën zonder budget en uitgaven'],
                                ['collapsed','Start met ingeklapte categorieën']]) {
       const row=document.createElement('label');
       row.style.cssText='display:block;padding:8px 0';
@@ -288,8 +289,12 @@ class ActualOverzicht extends HTMLElement {
       note.textContent='Per dag · Vorige maand '+money(activity.previous_month);
       section.append(chart,note);
     }
+    const feed=metric('transactions')?.attributes;
+    const recent=cfg.hide_transfers
+      ? feed?.without_transfers ?? feed?.recent_transactions?.filter(t=>!t.transfer)
+      : feed?.recent_transactions;
     for (const [key, history, title] of [
-      ['transactions', metric('transactions')?.attributes.recent_transactions, 'Recente transacties'],
+      ['transactions', recent, 'Recente transacties'],
       ['payments', metric('payments')?.attributes.payments, 'Geplande betalingen · 31 dagen']
     ]) {
       if (!this.config[key]) continue;
@@ -307,10 +312,12 @@ class ActualOverzicht extends HTMLElement {
         item.style.padding = '10px 0';
         item.innerHTML = '<div class="grow"><span></span><small></small></div><b></b>';
         item.querySelector('span').textContent = t.label;
-        item.querySelector('small').textContent = t.date.split('-').reverse().join('-')+' · '+[t.account,t.category].filter(Boolean).join(' · ');
+        const details=t.transfer ? ['Interne overboeking'] : [t.account,t.category];
+        item.querySelector('small').textContent =
+          [t.date.split('-').reverse().join('-'),...details].filter(Boolean).join(' · ');
         const amount = item.querySelector('b');
-        amount.textContent = (t.amount>0?'+':'')+money(t.amount);
-        if (t.amount>0) amount.style.color='var(--success-color,#21966d)';
+        amount.textContent = t.transfer ? money(Math.abs(t.amount)) : (t.amount>0?'+':'')+money(t.amount);
+        if (!t.transfer && t.amount>0) amount.style.color='var(--success-color,#21966d)';
         card.append(item);
       }
     }

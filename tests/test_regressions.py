@@ -169,3 +169,36 @@ class BalanceQueryTests(unittest.TestCase):
             data = read_balances(session, date(2026, 12, 26))
             self.assertEqual(data.dashboard["month_end_balance"][0], -12.5)
             self.assertEqual(data.dashboard["upcoming_payments"][1]["payments"][0]["label"], "Bill")
+
+    def test_internal_transfer_and_identical_credits(self):
+        engine = create_engine("sqlite://")
+        self.addCleanup(engine.dispose)
+        SQLModel.metadata.create_all(engine)
+        with engine.begin() as conn:
+            conn.exec_driver_sql("INSERT INTO accounts (id,name,offbudget,closed,tombstone) VALUES "
+                                 "('a','Checking',0,0,0),('b','Savings',0,0,0)")
+            conn.exec_driver_sql("INSERT INTO category_groups (id,name,is_income,hidden,tombstone) "
+                                 "VALUES ('g','Expenses',0,0,0)")
+            conn.exec_driver_sql("INSERT INTO categories (id,name,cat_group,is_income,hidden,tombstone) "
+                                 "VALUES ('c','Food','g',0,0,0)")
+            conn.exec_driver_sql("INSERT INTO category_mapping (id,transferId) VALUES ('c','c')")
+            conn.exec_driver_sql(
+                "INSERT INTO transactions "
+                "(id,acct,amount,date,transferred_id,category,isChild,isParent,tombstone) VALUES "
+                "('out','a',-10000,20261225,'in','c',0,0,0),"
+                "('in','b',10000,20261226,'out',NULL,0,0,0),"
+                "('one','b',10000,20261224,NULL,NULL,0,0,0),"
+                "('two','b',10000,20261224,NULL,NULL,0,0,0),"
+                "('x','a',-100,20261223,NULL,'c',0,0,0),"
+                "('y','a',-200,20261222,NULL,'c',0,0,0),"
+                "('z','a',-300,20261221,NULL,'c',0,0,0)"
+            )
+        with Session(engine) as session:
+            data = read_balances(session, date(2026, 12, 26))
+        feed = data.dashboard["recent_transactions"][1]
+        latest = feed["recent_transactions"]
+        self.assertEqual(latest[0]["label"], "Checking → Savings")
+        self.assertTrue(latest[0]["transfer"])
+        self.assertEqual([t["amount"] for t in latest], [100, 100, 100, -1, -2])
+        self.assertEqual([t["amount"] for t in feed["without_transfers"]], [100, 100, -1, -2, -3])
+        self.assertEqual(data.dashboard["monthly_spending"][0], 6)

@@ -365,7 +365,7 @@ class ActualBudgetLastSyncSensor(CoordinatorEntity[ActualBudgetCoordinator], Sen
 class DashboardSensor(CoordinatorEntity[ActualBudgetCoordinator], SensorEntity):
     """Expose one dashboard metric per budget."""
 
-    _unrecorded_attributes = frozenset({"recent_transactions", "payments", "daily"})
+    _unrecorded_attributes = frozenset({"recent_transactions", "without_transfers", "payments", "daily"})
 
     def __init__(self, coordinator, entry_id, prefix, key, unit):
         super().__init__(coordinator)

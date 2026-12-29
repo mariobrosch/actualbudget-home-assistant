@@ -13,11 +13,30 @@ def money(cents):
     return float(cents_to_decimal(cents))
 
 
+# Require reciprocal links and opposite amounts, never just matching labels or dates.
+TRANSFER_JOIN = """
+    LEFT JOIN transactions peer ON peer.id = t.transferred_id
+        AND peer.transferred_id = t.id AND peer.acct != t.acct
+        AND peer.amount = -t.amount AND t.amount != 0
+        AND COALESCE(peer.tombstone, 0) = 0 AND peer.date IS NOT NULL
+        AND COALESCE(peer.isChild, 0) = 0 AND COALESCE(t.isChild, 0) = 0
+        AND COALESCE(peer.isParent, 0) = 0 AND COALESCE(t.isParent, 0) = 0
+        AND COALESCE(peer.starting_balance_flag, 0) = 0
+        AND COALESCE(t.starting_balance_flag, 0) = 0
+    LEFT JOIN accounts other ON other.id = peer.acct
+        AND other.tombstone = 0 AND other.offbudget = 0
+"""
+
+
 def recent(session, today):
-    rows = session.execute(text("""
-        SELECT t.date, t.amount, a.name AS account, p.name AS payee,
-               CASE WHEN t.isParent = 1 THEN 'Split' ELSE c.name END AS category
+    """Build both five-row views, keeping the latest side of each visible pair."""
+    rows = session.execute(text(f"""
+        SELECT t.id, t.date, t.amount, a.name AS account, p.name AS payee,
+               CASE WHEN t.isParent = 1 THEN 'Split' ELSE c.name END AS category,
+               CASE WHEN other.closed = 0 AND peer.date <= :today THEN other.name END AS partner,
+               peer.id AS peer_id
         FROM transactions t JOIN accounts a ON a.id = t.acct
+        {TRANSFER_JOIN}
         LEFT JOIN payees p ON p.id = t.description
         LEFT JOIN category_mapping m ON m.id = t.category
         LEFT JOIN categories c ON c.id = COALESCE(m.transferId, t.category)
@@ -25,11 +44,29 @@ def recent(session, today):
           AND a.tombstone=0 AND a.offbudget=0 AND a.closed=0
           AND COALESCE(t.isChild,0)=0 AND COALESCE(t.starting_balance_flag,0)=0
           AND t.amount IS NOT NULL
-        ORDER BY t.date DESC, t.sort_order DESC, t.id DESC LIMIT 5
+        ORDER BY t.date DESC, t.sort_order DESC, t.id DESC
     """), {"today": date_to_int(today)})
-    return [dict(date=int_to_date(r.date).isoformat(), amount=money(r.amount),
-                 account=r.account, label=r.payee or r.account, category=r.category)
-            for r in rows]
+    latest, external = [], []
+    paired = set()
+    for r in rows:
+        if r.id in paired:
+            continue
+        item = dict(date=int_to_date(r.date).isoformat(), amount=money(r.amount),
+                    account=r.account, label=r.payee or r.account, category=r.category)
+        if r.partner is not None:
+            if len(latest) == 5:
+                continue
+            paired.add(r.peer_id)
+            source, target = (r.account, r.partner) if r.amount < 0 else (r.partner, r.account)
+            item.update(transfer=True, label=f"{source} → {target}", category=None)
+        else:
+            external.append(item)
+        if len(latest) < 5:
+            latest.append(item)
+        if len(external) == 5:
+            break
+    rows.close()
+    return {"recent_transactions": latest, "without_transfers": external}
 
 
 def upcoming(session, today):
@@ -95,6 +132,6 @@ def overview(session, today, data, budget, expenses, previous, spending_query, v
                                                "change": money(expenses - previous)}),
         "monthly_remaining": (money(budget-expenses), {}),
         "month_end_balance": (forecast, {}),
-        "recent_transactions": (None, {"recent_transactions": recent(session, today)}),
+        "recent_transactions": (None, recent(session, today)),
         "upcoming_payments": (None, {"payments": planned}),
     }

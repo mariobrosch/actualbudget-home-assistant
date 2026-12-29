@@ -38,6 +38,20 @@ Click the category heading to expand or collapse the list. The editor can
 start it collapsed (`collapsed: true`) and hide categories where both
 allocation and spending are zero (`hide_empty: true`). Both options default to off.
 
+### Internal transfers
+
+From v4.5.4 the card shows a linked transfer between open budget accounts
+once, with a neutral amount and the direction **Checking → Savings**.
+Select **Verberg interne overboekingen** in the editor or set
+`hide_transfers: true` to show the latest five other entries when available.
+The sensor provides both lists in `recent_transactions` and `without_transfers`.
+
+Both entries must link back to each other in Actual, have opposite amounts
+and belong to different accounts. Matching dates or payees alone are insufficient.
+Two positive deposits stay separate. Check the account registers in Actual
+if they look duplicated. The integration does not edit or delete those entries.
+Linked internal transfers are excluded from budget income and spending totals.
+
 ### Optional manual configuration
 
 Existing v4.5.0 cards continue to work. A previously added JavaScript resource
