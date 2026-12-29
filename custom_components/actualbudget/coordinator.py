@@ -33,6 +33,7 @@ class ActualBudgetCoordinator(DataUpdateCoordinator[BudgetData]):
         )
         self.api = api
         self.last_refresh: datetime | None = None
+        self.last_bank_sync: str | None = None
         self.syncing: bool = False
         self._operation_lock = Lock()
         self._closing = False
@@ -57,7 +58,7 @@ class ActualBudgetCoordinator(DataUpdateCoordinator[BudgetData]):
             if entry.state is not ConfigEntryState.LOADED or self._operation_lock.locked():
                 return
             try:
-                await self.async_run_sync(self.api.run_bank_sync)
+                await self.async_bank_sync()
             except Exception:
                 _LOGGER.exception("Scheduled bank sync failed for %s", entry.title)
 
@@ -70,6 +71,14 @@ class ActualBudgetCoordinator(DataUpdateCoordinator[BudgetData]):
                 cancel_on_shutdown=True,
             )
         )
+
+    async def async_bank_sync(self):
+        """Timestamp successful bank imports independently of sensor refreshes."""
+        async def import_bank():
+            await self.api.run_bank_sync()
+            self.last_bank_sync = datetime.now(timezone.utc).isoformat()
+
+        await self.async_run_sync(import_bank)
 
     async def async_run_sync(self, action):
         """Serialize service actions and refresh sensors after a successful sync."""

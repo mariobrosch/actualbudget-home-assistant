@@ -1,5 +1,5 @@
 const fields = {
-  total_balance:'balance', monthly_budget:'budget', monthly_spending:'spending',
+  last_sync:'last_sync', total_balance:'balance', monthly_budget:'budget', monthly_spending:'spending',
   month_end_balance:'forecast', recent_transactions:'transactions', upcoming_payments:'payments'
 };
 
@@ -109,6 +109,60 @@ class ActualOverzicht extends HTMLElement {
     this.attachShadow({mode:'open'});
   }
 
+  connectedCallback() {
+    this.updateSync();
+    this.clock=setInterval(()=>this.updateSync(),30000);
+  }
+
+  disconnectedCallback() { clearInterval(this.clock); }
+
+  updateSync() {
+    const root=this.shadowRoot;
+    const button=root.querySelector('.sync');
+    if (!button) return;
+    const sensor=this.data.states[this.config.last_sync];
+    const busy=Boolean(this.pending || sensor?.attributes.syncing);
+    button.disabled=busy || !this.syncEntry;
+    button.setAttribute('aria-busy',String(busy));
+    button.querySelector('span').textContent=busy?'Bezig…':'Sync nu';
+    const status=root.querySelector('.status');
+    status.textContent=this.syncFailure?.entry===this.syncEntry ? this.syncFailure.message : '';
+    const time=root.querySelector('time');
+    const stamp=sensor?.attributes.last_bank_sync;
+    const date=new Date(stamp);
+    if (!this.syncEntry || !stamp || !Number.isFinite(date.getTime())) {
+      time.textContent=!this.syncEntry ? 'Kies één budget' : 'Nog geen banksync bekend';
+      time.removeAttribute('datetime');
+      return;
+    }
+    const zone=this.data.locale?.time_zone==='local' ? undefined : this.data.config?.time_zone;
+    const format=(options)=>date.toLocaleString('nl-NL',{timeZone:zone,...options});
+    const minutes=Math.max(0,Math.floor((Date.now()-date.getTime())/60000));
+    const ago=minutes<1?'zojuist':minutes<60?minutes+' min geleden':
+      minutes<1440?Math.floor(minutes/60)+' uur geleden':
+      new Intl.RelativeTimeFormat('nl-NL').format(-Math.floor(minutes/1440),'day');
+    time.dateTime=stamp;
+    time.title=format({dateStyle:'long',timeStyle:'short'});
+    time.textContent=ago+' · '+format(minutes<1440?{timeStyle:'short'}:
+      {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  }
+
+  async syncBank() {
+    const entry=this.syncEntry;
+    if (!entry || this.pending || this.data.states[this.config.last_sync]?.attributes.syncing) return;
+    this.pending=true;
+    this.syncFailure=null;
+    this.updateSync();
+    try {
+      await this.data.callService('actualbudget','bank_sync',{config_entry_id:entry});
+    } catch (error) {
+      this.syncFailure={entry,message:error?.message || 'Banksync mislukt. Probeer het opnieuw.'};
+    } finally {
+      this.pending=false;
+      this.updateSync();
+    }
+  }
+
   static getConfigElement() { return document.createElement('actualbudget-card-editor'); }
   static getStubConfig(hass) {
     const entry=hass && budgets(hass).keys().next().value;
@@ -153,6 +207,13 @@ class ActualOverzicht extends HTMLElement {
     this.ids=[...config.accounts,...config.categories];
     this.detailCount=this.ids.length;
     this.ids.push(...Object.values(fields).map(key=>config[key]).filter(Boolean));
+    const entries=new Set(this.ids.map(id=>hass.states[id]?.attributes.actualbudget_id).filter(Boolean));
+    if (cfg.entry) entries.add(cfg.entry);
+    this.syncEntry=entries.size===1 ? [...entries][0] : null;
+    if (this.syncEntry && !config.last_sync) {
+      config.last_sync=budgets(hass).get(this.syncEntry)?.last_sync;
+      if (config.last_sync) this.ids.push(config.last_sync);
+    }
     const states = this.ids.map(id => hass.states[id]);
     if (this.previous?.length===states.length && states.every((s,i)=>s===this.previous[i])) return;
     this.previous = states;
@@ -206,6 +267,18 @@ class ActualOverzicht extends HTMLElement {
         .grow{flex:1;min-width:0;overflow-wrap:anywhere}
         h3{margin:20px 0 5px;font-size:14px}
         button{background:none;border:0;border-radius:10px;padding:10px 4px;font:inherit;color:inherit;width:100%;cursor:pointer;text-align:left;flex-wrap:wrap}
+        header{flex-wrap:wrap}
+        header .grow{min-width:135px}
+        header small{font-weight:400;margin-top:3px}
+        button.sync{width:auto;gap:6px;min-height:44px;padding:8px 12px;border-radius:22px;
+          color:var(--accent);background:var(--soft);font-size:14px;--mdc-icon-size:18px}
+        .sync:disabled{opacity:.65;cursor:default}
+        .sync:not(:disabled):hover{box-shadow:inset 0 0 0 1px var(--accent)}
+        .status:not(:empty){margin-bottom:12px;overflow-wrap:anywhere}
+        @media(prefers-reduced-motion:no-preference){
+          .sync[aria-busy=true] ha-icon{animation:rotate 1.2s linear infinite}
+          @keyframes rotate{to{transform:rotate(360deg)}}
+        }
         button:hover,i{background:var(--soft)}
         i{border-radius:12px;padding:8px;color:var(--accent);--mdc-icon-size:20px}
         b{font-weight:550}
@@ -215,7 +288,13 @@ class ActualOverzicht extends HTMLElement {
         .track .bad{background:var(--bad)}
       </style>
       <ha-card>
-        <header><ha-icon icon="mdi:wallet-outline"></ha-icon>Actual Budget</header>
+        <header>
+          <div class="grow">Actual Budget<small>Laatste banksync<br><time></time></small></div>
+          <button type="button" class="sync" aria-label="Sync nuhroniseren en budget verversen">
+            <ha-icon icon="mdi:sync"></ha-icon><span>Sync nu</span>
+          </button>
+        </header>
+        <small class="status bad" role="alert"></small>
         <section>
           <small>Totaalsaldo</small><strong class="${total<0?'bad':''}">${money(total)}</strong>
           ${this.config.forecast ? `<small style="margin:-12px 0 16px">Eindprognose · ${money(Number(metric('forecast')?.state))}</small>` : ''}
@@ -237,7 +316,7 @@ class ActualOverzicht extends HTMLElement {
           const category = i>=split;
           const missing = !isFinite(category?r.spent+r.budget:r.value);
           return `${i===0 && split?'<h3>Rekeningen</h3>':i===split?'<h3>Uitgaven per categorie</h3>':''}
-            <button type="button">
+            <button class="row" type="button">
               <i><ha-icon icon="${category?'mdi:tag-outline':'mdi:bank-outline'}"></ha-icon></i>
               <div class="grow"><span></span>
                 ${category&&!missing?`<div class="track"><div class="${r.spent>r.budget?'bad':''}" style="width:${bar(r.spent,r.budget)}%"></div></div>`:''}
@@ -248,7 +327,9 @@ class ActualOverzicht extends HTMLElement {
             </button>`;
         }).join('')}
       </ha-card>`;
-    const categoryRows=[...root.querySelectorAll('button')].slice(split);
+    root.querySelector('.sync').onclick=()=>this.syncBank();
+    this.updateSync();
+    const categoryRows=[...root.querySelectorAll('.row')].slice(split);
     if (categoryRows.length) {
       const heading=categoryRows[0].previousElementSibling;
       const details=document.createElement('details');
@@ -328,7 +409,7 @@ class ActualOverzicht extends HTMLElement {
         card.append(item);
       }
     }
-    root.querySelectorAll('button').forEach((button,i)=>{
+    root.querySelectorAll('.row').forEach((button,i)=>{
       button.querySelector('span').textContent=rows[i].name;
       button.onclick=()=>this.dispatchEvent(new CustomEvent('hass-more-info',{
         bubbles:true,composed:true,detail:{entityId:this.ids[i]}

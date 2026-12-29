@@ -18,7 +18,7 @@ from .actualbudget import ActualBudget, source_id
 from .const import DOMAIN
 from .coordinator import ActualBudgetCoordinator
 
-__version__ = "4.5.6"
+__version__ = "4.5.7"
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[str] = ["sensor", "binary_sensor"]

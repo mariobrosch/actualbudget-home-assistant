@@ -48,6 +48,7 @@ class BankSyncScheduleTests(unittest.IsolatedAsyncioTestCase):
         self.api.run_bank_sync.assert_not_awaited()
         await tick(datetime.now(timezone.utc))
         self.api.run_bank_sync.assert_awaited_once()
+        self.assertIsNotNone(self.coordinator.last_bank_sync)
         self.coordinator.async_refresh.assert_awaited_once()
         self.assertFalse(self.coordinator.syncing)
 
@@ -75,6 +76,7 @@ class BankSyncScheduleTests(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs(coordinator.__name__, level="ERROR"):
             await tick(datetime.now(timezone.utc))
         self.assertFalse(self.coordinator.syncing)
+        self.assertIsNone(self.coordinator.last_bank_sync)
         self.coordinator.async_refresh.assert_not_awaited()
         await tick(datetime.now(timezone.utc))
         self.coordinator.async_refresh.assert_awaited_once()

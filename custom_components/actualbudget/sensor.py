@@ -9,6 +9,7 @@ from homeassistant.components.sensor.const import SensorDeviceClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -320,7 +321,7 @@ class ActualBudgetUncategorizedSensor(
         return data.uncategorized_count if data is not None else None
 
 
-class ActualBudgetLastSyncSensor(CoordinatorEntity[ActualBudgetCoordinator], SensorEntity):
+class ActualBudgetLastSyncSensor(CoordinatorEntity[ActualBudgetCoordinator], SensorEntity, RestoreEntity):
     """Exposes the coordinator's last successful refresh time as a timestamp sensor.
 
     Every coordinator refresh (poll or manual sync) updates this sensor's
@@ -349,13 +350,25 @@ class ActualBudgetLastSyncSensor(CoordinatorEntity[ActualBudgetCoordinator], Sen
                 f"{DOMAIN}-{unique_source_id}-last-sync".lower()
             )
 
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        previous = await self.async_get_last_state()
+        if (previous and previous.attributes.get("actualbudget_id") == self.coordinator.dashboard_id
+                and self.coordinator.last_bank_sync is None):
+            self.coordinator.last_bank_sync = previous.attributes.get("last_bank_sync")
+
     @property
     def native_value(self):
         return self.coordinator.last_refresh
 
     @property
-    def extra_state_attributes(self) -> dict[str, bool]:
-        return {"syncing": self.coordinator.syncing}
+    def extra_state_attributes(self) -> dict:
+        return {
+            "actualbudget_id": self.coordinator.dashboard_id,
+            "actualbudget_kind": "last_sync",
+            "last_bank_sync": self.coordinator.last_bank_sync,
+            "syncing": self.coordinator.syncing,
+        }
 
     @property
     def available(self) -> bool:

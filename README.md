@@ -38,6 +38,19 @@ Click the category heading to expand or collapse the list. The editor can
 start it collapsed (`collapsed: true`) and hide categories where both
 allocation and spending are zero (`hide_empty: true`). Both options default to off.
 
+### Sync from the card
+
+Select **Sync nu** to sync linked bank accounts and refresh the selected
+budget. The button is disabled during sync and when the card cannot identify
+a single budget. A failed request displays a message on the card.
+
+**Laatste banksync** shows the last successful bank sync through this
+integration, including scheduled runs, as relative time and local clock time.
+The `last_bank_sync` attribute on the last sync sensor stores this timestamp.
+Ordinary sensor refreshes and budget-only syncs leave it unchanged. After
+upgrading, the card shows no recorded bank sync until the first successful run.
+Keep the last sync sensor enabled for time and progress updates.
+
 ### Internal transfers
 
 From v4.5.4 the card shows a linked transfer between open budget accounts

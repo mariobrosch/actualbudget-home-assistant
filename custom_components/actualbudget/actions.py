@@ -119,9 +119,10 @@ async def handle_bank_sync(call: ServiceCall) -> ServiceResponse:
     entry_id = call.data[ATTR_CONFIG_ENTRY_ID]
     _LOGGER.debug("actualbudget.bank_sync invoked for entry %s", entry_id)
     entry_data = _get_entry_data(call.hass, entry_id)
-    api: ActualBudget = entry_data["api"]
     coordinator: ActualBudgetCoordinator = entry_data["coordinator"]
-    await coordinator.async_run_sync(api.run_bank_sync)
+    if coordinator.syncing:
+        raise ServiceValidationError("A sync is already running for this budget.")
+    await coordinator.async_bank_sync()
     _LOGGER.debug("actualbudget.bank_sync completed for entry %s", entry_id)
 
 
