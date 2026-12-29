@@ -1,30 +1,138 @@
+const fields = {
+  total_balance:'balance', monthly_budget:'budget', monthly_spending:'spending',
+  month_end_balance:'forecast', recent_transactions:'transactions', upcoming_payments:'payments'
+};
+
+function budgets(hass) {
+  const groups = new Map();
+  for (const [id,state] of Object.entries(hass.states)) {
+    const a = state.attributes;
+    const entry = a.actualbudget_id;
+    const kind = a.actualbudget_kind;
+    if (!entry || !kind || !id.startsWith('sensor.')) continue;
+    if (!groups.has(entry)) groups.set(entry,{accounts:[],categories:[]});
+    const group = groups.get(entry);
+    if (kind === 'account' && !a.closed && !a.off_budget) group.accounts.push(id);
+    if (kind === 'category') group.categories.push(id);
+    if (Object.hasOwn(fields,kind)) group[fields[kind]] = id;
+  }
+  return groups;
+}
+
+class ActualBudgetEditor extends HTMLElement {
+  setConfig(config) { this.config=config; this.render(); }
+  set hass(value) { this.data=value; this.render(); }
+
+  change(config) {
+    this.config=config;
+    this.dispatchEvent(new CustomEvent('config-changed',{
+      detail:{config},bubbles:true,composed:true
+    }));
+    this.render();
+  }
+
+  render() {
+    if (!this.config || !this.data) return;
+    const groups=budgets(this.data);
+    const cfg=this.config;
+    const manual=Array.isArray(cfg.accounts);
+    const entry=cfg.entry || groups.keys().next().value;
+    const group=manual ? cfg : groups.get(entry);
+    const name=id=>this.data.states[id]?.attributes.friendly_name || id;
+    const signature=JSON.stringify([cfg,Array.from(groups),group?.accounts.map(name),group?.categories.map(name)]);
+    if (signature===this.signature) return;
+    this.signature=signature;
+    this.replaceChildren();
+    const label=document.createElement('label');
+    label.textContent='Budget ';
+    const select=document.createElement('select');
+    select.style.cssText='padding:10px;max-width:100%;background:var(--card-background-color);color:inherit;border:1px solid var(--divider-color);border-radius:8px';
+    if (manual) select.add(new Option('Handmatige selectie','',true,true));
+    for (const [id,g] of groups) {
+      const title=[name(g.balance),name(g.accounts[0])].filter(Boolean).join(' · ');
+      select.add(new Option(title || id,id,false,!manual && id===entry));
+    }
+    if (!manual && !groups.has(entry)) select.add(new Option('Budget niet beschikbaar','',true,true));
+    select.onchange=()=>{ if (select.value) this.change({type:cfg.type,entry:select.value}); };
+    label.append(select);
+    this.append(label);
+    if (!group) return;
+    const hidden=new Set(cfg.hidden || []);
+    const section=(title,ids)=>{
+      if (!ids.length) return;
+      const heading=document.createElement('h4');
+      heading.textContent=title;
+      this.append(heading);
+      for (const id of ids) {
+        const row=document.createElement('label');
+        row.style.cssText='display:block;padding:6px;cursor:pointer';
+        const input=document.createElement('input');
+        input.type='checkbox';
+        input.checked=!hidden.has(id);
+        input.onchange=()=>{
+          if (input.checked) hidden.delete(id); else hidden.add(id);
+          this.change({...cfg,hidden:[...hidden]});
+        };
+        row.append(input,' '+(cfg.names?.[id] || name(id)));
+        this.append(row);
+      }
+    };
+    section('Rekeningen',group.accounts);
+    section('Categorieën',group.categories);
+    section('Prognose en details',[group.forecast,group.transactions,group.payments].filter(Boolean));
+  }
+}
+
 class ActualOverzicht extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({mode:'open'});
   }
 
+  static getConfigElement() { return document.createElement('actualbudget-card-editor'); }
+  static getStubConfig(hass) {
+    const entry=hass && budgets(hass).keys().next().value;
+    return entry ? {entry} : {};
+  }
+
   setConfig(config) {
-    for (const key of ['accounts','categories']) {
-      if (!Array.isArray(config[key]) || !config[key].length ||
-          config[key].some(id => !/^sensor\.\w+$/.test(id)) ||
-          new Set(config[key]).size !== config[key].length)
-        throw new Error('Vul '+key+' met unieke sensor-ID’s.');
-    }
-    this.config = config;
-    this.ids = [...config.accounts,...config.categories];
-    this.detailCount = this.ids.length;
-    this.ids.push(...['balance','budget','spending','forecast','transactions','payments']
-      .map(key=>config[key]).filter(Boolean));
-    this.previous = null;
-    if (this.data) this.hass = this.data;
+    this.source=config;
+    this.previous=null;
+    this.selected=config.entry;
+    if (this.data) this.hass=this.data;
   }
 
   set hass(hass) {
-    this.data = hass;
-    if (!this.ids) return;
+    this.data=hass;
+    if (!this.source) return;
+    const cfg=this.source;
+    let group=cfg;
+    if (!cfg.accounts && !cfg.categories) {
+      const groups=budgets(hass);
+      this.selected ??= groups.keys().next().value;
+      group=groups.get(this.selected);
+      if (!group) {
+        this.previous=null;
+        this.shadowRoot.innerHTML='<ha-card style="padding:20px">Geen Actual Budget-sensoren beschikbaar.</ha-card>';
+        return;
+      }
+    }
+    const config={...group,...cfg};
+    const hidden=new Set(cfg.hidden || []);
+    for (const key of ['accounts','categories']) {
+      const ids=config[key] || [];
+      if (!Array.isArray(ids) || ids.some(id=>!/^sensor\.\w+$/.test(id)))
+        throw new Error('Controleer de sensoren voor '+key);
+      config[key]=[...new Set(ids)].filter(id=>!hidden.has(id));
+    }
+    for (const key of ['forecast','payments','transactions'])
+      if (hidden.has(config[key])) delete config[key];
+    this.config=config;
+    this.ids=[...config.accounts,...config.categories];
+    this.detailCount=this.ids.length;
+    this.ids.push(...Object.values(fields).map(key=>config[key]).filter(Boolean));
     const states = this.ids.map(id => hass.states[id]);
-    if (this.previous && states.every((s,i)=>s===this.previous[i])) return;
+    if (this.previous?.length===states.length && states.every((s,i)=>s===this.previous[i])) return;
     this.previous = states;
     const metric = key=>hass.states[this.config[key]];
     const financial = states.slice(0,this.detailCount);
@@ -106,7 +214,7 @@ class ActualOverzicht extends HTMLElement {
         ${rows.map((r,i)=>{
           const category = i>=split;
           const missing = !isFinite(category?r.spent+r.budget:r.value);
-          return `${i===0?'<h3>Rekeningen</h3>':i===split?'<h3>Uitgaven per categorie</h3>':''}
+          return `${i===0 && split?'<h3>Rekeningen</h3>':i===split?'<h3>Uitgaven per categorie</h3>':''}
             <button type="button">
               <i><ha-icon icon="${category?'mdi:tag-outline':'mdi:bank-outline'}"></ha-icon></i>
               <div class="grow"><span></span>
@@ -172,4 +280,11 @@ class ActualOverzicht extends HTMLElement {
 
   getCardSize() { return Math.ceil(this.offsetHeight/50) || 10; }
 }
-customElements.define('actualbudget-card',ActualOverzicht);
+if (!customElements.get('actualbudget-card-editor'))
+  customElements.define('actualbudget-card-editor',ActualBudgetEditor);
+if (!customElements.get('actualbudget-card'))
+  customElements.define('actualbudget-card',ActualOverzicht);
+window.customCards ??= [];
+if (!window.customCards.some(card=>card.type==='actualbudget-card'))
+  window.customCards.push({type:'actualbudget-card',name:'Actual Budget',preview:true,
+    description:'Rekeningen, maandbudget, uitgaven en geplande betalingen.'});

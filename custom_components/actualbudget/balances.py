@@ -34,6 +34,7 @@ class Budget:
     previous: BudgetMonth
     accumulated_balance: Decimal
     total_budgeted: float
+    visible_expense: bool = True
 
 
 @dataclass
@@ -252,6 +253,7 @@ def read_balances(session: Session, today: date) -> BudgetData:
         total_budgeted = sum(amount for amount, _ in category_allocations.values())
 
         data.budgets[name] = Budget(
+            visible_expense=category.id in visible,
             name=name,
             current=_month_snapshot(
                 current_number, category_allocations, category_spent

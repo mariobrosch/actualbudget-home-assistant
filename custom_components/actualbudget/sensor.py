@@ -135,12 +135,16 @@ class ActualBudgetAccountSensor(CoordinatorEntity[ActualBudgetCoordinator], Sens
         return float(account.balance)
 
     @property
-    def extra_state_attributes(self) -> dict[str, bool]:
+    def extra_state_attributes(self) -> dict[str, str | bool]:
         data = self.coordinator.data
         account = data.accounts.get(self._account_name) if data else None
         if account is None:
             return {}
-        return {"off_budget": account.off_budget, "closed": account.closed}
+        return {
+            "actualbudget_id": self.coordinator.dashboard_id,
+            "actualbudget_kind": "account",
+            "off_budget": account.off_budget, "closed": account.closed,
+        }
 
 
 class ActualBudgetBudgetSensor(CoordinatorEntity[ActualBudgetCoordinator], SensorEntity):
@@ -196,6 +200,8 @@ class ActualBudgetBudgetSensor(CoordinatorEntity[ActualBudgetCoordinator], Senso
             return {}
         current, previous = budget.current, budget.previous
         return {
+            "actualbudget_id": self.coordinator.dashboard_id,
+            "actualbudget_kind": "category" if budget.visible_expense else "other",
             "current_month": current.month,
             "current_budgeted": current.budgeted,
             "current_amount": current.budgeted,  # backward compat
@@ -381,4 +387,8 @@ class DashboardSensor(CoordinatorEntity[ActualBudgetCoordinator], SensorEntity):
 
     @property
     def extra_state_attributes(self):
-        return self.coordinator.data.dashboard.get(self.key, (None, {}))[1]
+        return {
+            "actualbudget_id": self.coordinator.dashboard_id,
+            "actualbudget_kind": self.key,
+            **self.coordinator.data.dashboard.get(self.key, (None, {}))[1],
+        }

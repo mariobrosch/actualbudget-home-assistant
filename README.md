@@ -14,16 +14,26 @@ Assistant theme. These browser screenshots use sample data and placeholder icons
   <img src="docs/dark.png" width="43%" alt="The same dashboard in dark mode">
 </p>
 
-1. Restart Home Assistant after installing the integration. In your profile,
-   enable Advanced Mode if the Resources menu is hidden.
-2. Open **Settings → Dashboards → ⋮ → Resources** and add
-   `/actualbudget/actualbudget-card.js` as a **JavaScript module**. Reload the browser.
-3. For transaction and schedule details, enable **Recent transactions** and
-   **Upcoming payments** under the integration's entities. Both default to off.
-   Their list attributes are excluded from Recorder. Anyone with access to
-   the live entities can still see account names, payees and amounts.
-4. Add a **Manual** dashboard card. Replace the example entity IDs with IDs
-   from one budget, including any prefix. Use expense categories only.
+### Add the card
+
+From v4.5.1 the integration loads the card automatically with a versioned URL.
+No dashboard resource or YAML is required. After a HACS update, restart Home
+Assistant if prompted and reopen the dashboard.
+
+Choose **Edit dashboard → Add card → Actual Budget**. The card finds open
+on-budget accounts, visible expense categories and summary sensors. Use the
+visual editor to select a budget and hide individual rows or sections.
+Save the card where you want it. The summary still covers the entire budget.
+
+For privacy, **Recent transactions** and **Upcoming payments** are disabled by
+default. Enable those entities once if you want their details to appear.
+Their lists are excluded from Recorder but visible to users with live entity access.
+
+### Optional manual configuration
+
+Existing v4.5.0 cards continue to work. A previously added JavaScript resource
+is redundant and can be left in place. To specify individual sensors in YAML,
+replace the example IDs below with entities from one budget.
 
 ```yaml
 type: custom:actualbudget-card
@@ -46,7 +56,7 @@ names:
   sensor.budget_vrije_tijd: Vrije tijd
 ```
 
-Only `accounts` and `categories` are required. Tap a row to inspect the entity.
+For manual selection, specify `accounts` and `categories`. Tap a row to inspect the entity.
 Omit optional feeds to hide them. Without the summary sensors the card totals
 the selected rows. With them the header covers the whole budget.
 
