@@ -143,6 +143,7 @@ class ActualBudgetAccountSensor(CoordinatorEntity[ActualBudgetCoordinator], Sens
         return {
             "actualbudget_id": self.coordinator.dashboard_id,
             "actualbudget_kind": "account",
+            "actualbudget_name": self._account_name,
             "off_budget": account.off_budget, "closed": account.closed,
         }
 
@@ -202,6 +203,7 @@ class ActualBudgetBudgetSensor(CoordinatorEntity[ActualBudgetCoordinator], Senso
         return {
             "actualbudget_id": self.coordinator.dashboard_id,
             "actualbudget_kind": "category" if budget.visible_expense else "other",
+            "actualbudget_name": self._category_name,
             "current_month": current.month,
             "current_budgeted": current.budgeted,
             "current_amount": current.budgeted,  # backward compat
@@ -372,7 +374,6 @@ class DashboardSensor(CoordinatorEntity[ActualBudgetCoordinator], SensorEntity):
         self._attr_name = f"{prefix}_{key}" if prefix else key
         self._attr_icon = DEFAULT_ICON
         if key in ("recent_transactions", "upcoming_payments"):
-            self._attr_entity_registry_enabled_default = False
             self._attr_icon = "mdi:format-list-bulleted"
         else:
             self._attr_device_class = SensorDeviceClass.MONETARY
@@ -390,5 +391,6 @@ class DashboardSensor(CoordinatorEntity[ActualBudgetCoordinator], SensorEntity):
         return {
             "actualbudget_id": self.coordinator.dashboard_id,
             "actualbudget_kind": self.key,
+            "actualbudget_name": self.key.replace("_", " ").capitalize(),
             **self.coordinator.data.dashboard.get(self.key, (None, {}))[1],
         }

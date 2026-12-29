@@ -3,6 +3,14 @@ const fields = {
   month_end_balance:'forecast', recent_transactions:'transactions', upcoming_payments:'payments'
 };
 
+function displayName(state,id) {
+  const a=state?.attributes || {};
+  const labels={recent_transactions:'Recente transacties',upcoming_payments:'Geplande betalingen',
+                month_end_balance:'Eindprognose'};
+  return labels[a.actualbudget_kind] || a.actualbudget_name ||
+    (a.friendly_name || id || '').replace(/^(?:sensor[.])?(?:actualbudget_)?budget_/i,'');
+}
+
 function budgets(hass) {
   const groups = new Map();
   for (const [id,state] of Object.entries(hass.states)) {
@@ -38,7 +46,7 @@ class ActualBudgetEditor extends HTMLElement {
     const manual=Array.isArray(cfg.accounts);
     const entry=cfg.entry || groups.keys().next().value;
     const group=manual ? cfg : groups.get(entry);
-    const name=id=>this.data.states[id]?.attributes.friendly_name || id;
+    const name=id=>displayName(this.data.states[id],id);
     const signature=JSON.stringify([cfg,Array.from(groups),group?.accounts.map(name),group?.categories.map(name)]);
     if (signature===this.signature) return;
     this.signature=signature;
@@ -49,7 +57,7 @@ class ActualBudgetEditor extends HTMLElement {
     select.style.cssText='padding:10px;max-width:100%;background:var(--card-background-color);color:inherit;border:1px solid var(--divider-color);border-radius:8px';
     if (manual) select.add(new Option('Handmatige selectie','',true,true));
     for (const [id,g] of groups) {
-      const title=[name(g.balance),name(g.accounts[0])].filter(Boolean).join(' · ');
+      const title=[this.data.states[g.balance]?.attributes.friendly_name,name(g.accounts[0])].filter(Boolean).join(' · ');
       select.add(new Option(title || id,id,false,!manual && id===entry));
     }
     if (!manual && !groups.has(entry)) select.add(new Option('Budget niet beschikbaar','',true,true));
@@ -78,6 +86,17 @@ class ActualBudgetEditor extends HTMLElement {
       }
     };
     section('Rekeningen',group.accounts);
+    for (const [key,label] of [['hide_empty','Verberg categorieën zonder budget en uitgaven'],
+                               ['collapsed','Start met ingeklapte categorieën']]) {
+      const row=document.createElement('label');
+      row.style.cssText='display:block;padding:8px 0';
+      const box=document.createElement('input');
+      box.type='checkbox';
+      box.checked=Boolean(cfg[key]);
+      box.onchange=()=>this.change({...cfg,[key]:box.checked});
+      row.append(box,' '+label);
+      this.append(row);
+    }
     section('Categorieën',group.categories);
     section('Prognose en details',[group.forecast,group.transactions,group.payments].filter(Boolean));
   }
@@ -96,6 +115,8 @@ class ActualOverzicht extends HTMLElement {
   }
 
   setConfig(config) {
+    if (this.source?.collapsed !== config.collapsed || this.source?.entry !== config.entry)
+      this.categoriesOpen=!config.collapsed;
     this.source=config;
     this.previous=null;
     this.selected=config.entry;
@@ -152,7 +173,7 @@ class ActualOverzicht extends HTMLElement {
       const a = s?.attributes || {};
       const valid = Number.isFinite(Number(s?.state));
       return {
-        name:this.config.names?.[this.ids[i]] || a.friendly_name || this.ids[i],
+        name:this.config.names?.[this.ids[i]] || displayName(s,this.ids[i]),
         value:valid ? Number(s.state) : NaN,
         budget:valid ? Number(a.current_budgeted ?? a.current_amount) : NaN,
         spent:valid ? -Number(a.current_spent) : NaN
@@ -226,6 +247,29 @@ class ActualOverzicht extends HTMLElement {
             </button>`;
         }).join('')}
       </ha-card>`;
+    const categoryRows=[...root.querySelectorAll('button')].slice(split);
+    if (categoryRows.length) {
+      const heading=categoryRows[0].previousElementSibling;
+      const details=document.createElement('details');
+      const summary=document.createElement('summary');
+      summary.style.cssText='cursor:pointer;font-weight:600;margin:20px 0 5px';
+      details.open=this.categoriesOpen ?? true;
+      details.ontoggle=()=>{
+        if (details.isConnected) this.categoriesOpen=details.open;
+      };
+      details.append(summary);
+      heading.replaceWith(details);
+      let count=0;
+      categoryRows.forEach((button,index)=>{
+        const row=rows[split+index];
+        details.append(button);
+        if (cfg.hide_empty && row.budget===0 && row.spent===0)
+          button.style.display='none';
+        else count++;
+      });
+      summary.textContent='Uitgaven per categorie ('+count+')';
+      details.hidden=count===0;
+    }
     const section = root.querySelector('section');
     const activity = metric('spending')?.attributes;
     if (activity?.daily) {
@@ -245,8 +289,8 @@ class ActualOverzicht extends HTMLElement {
       section.append(chart,note);
     }
     for (const [key, history, title] of [
-      ['transactions', metric('transactions')?.attributes.recent_transactions, 'Laatste 5 transacties'],
-      ['payments', metric('payments')?.attributes.payments, 'Gepland · komende 31 dagen']
+      ['transactions', metric('transactions')?.attributes.recent_transactions, 'Recente transacties'],
+      ['payments', metric('payments')?.attributes.payments, 'Geplande betalingen · 31 dagen']
     ]) {
       if (!this.config[key]) continue;
       const card = root.querySelector('ha-card');

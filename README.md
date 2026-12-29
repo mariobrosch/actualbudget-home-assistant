@@ -25,9 +25,18 @@ on-budget accounts, visible expense categories and summary sensors. Use the
 visual editor to select a budget and hide individual rows or sections.
 Save the card where you want it. The summary still covers the entire budget.
 
-For privacy, **Recent transactions** and **Upcoming payments** are disabled by
-default. Enable those entities once if you want their details to appear.
+From v4.5.2, **Recent transactions** and **Upcoming payments** are enabled
+by default, including upgrades from the previous integration defaults.
+Entities you disabled yourself stay disabled. You can hide each section
+independently in the editor. Hiding a section only changes the card.
+Disable the entity in Home Assistant to stop exposing its details.
+
 Their lists are excluded from Recorder but visible to users with live entity access.
+
+The card shows the original account and category names from Actual.
+Click the category heading to expand or collapse the list. The editor can
+start it collapsed (`collapsed: true`) and hide categories where both
+allocation and spending are zero (`hide_empty: true`). Both options default to off.
 
 ### Optional manual configuration
 

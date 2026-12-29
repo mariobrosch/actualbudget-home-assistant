@@ -10,6 +10,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import (HomeAssistant)
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
 from .actions import register_actions
@@ -17,7 +18,7 @@ from .actualbudget import ActualBudget, source_id
 from .const import DOMAIN
 from .coordinator import ActualBudgetCoordinator
 
-__version__ = "4.5.1"
+__version__ = "4.5.2"
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[str] = ["sensor", "binary_sensor"]
@@ -56,6 +57,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "coordinator": coordinator,
         "unique_source_id": source_id(entry.data),
     }
+
+    # Upgrade only the old integration defaults. Respect explicit user choices.
+    registry = er.async_get(hass)
+    for key in ("recent_transactions", "upcoming_payments"):
+        unique_id = f"{DOMAIN}-dashboard-{entry.entry_id}-{key}"
+        entity_id = registry.async_get_entity_id("sensor", DOMAIN, unique_id)
+        entity = registry.async_get(entity_id) if entity_id else None
+        if entity and entity.disabled_by == er.RegistryEntryDisabler.INTEGRATION:
+            registry.async_update_entity(entity_id, disabled_by=None)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     coordinator.start_bank_sync_schedule(entry)
