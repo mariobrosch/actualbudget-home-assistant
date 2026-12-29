@@ -23,6 +23,7 @@ from .const import (
     DOMAIN,
 )
 from .coordinator import ActualBudgetCoordinator
+from .transfers import UnsafeRepair, check_transfers, repair_transfer
 from .writes import budget_month, monetary_amount, write_budget, write_transactions
 
 _LOGGER = logging.getLogger(__name__)
@@ -87,6 +88,22 @@ def register_actions(hass: HomeAssistant) -> None:
         ),
     )
 
+    async_register_admin_service(
+        hass, DOMAIN, "check_duplicate_transfers", handle_check_transfers,
+        vol.Schema({vol.Required(ATTR_CONFIG_ENTRY_ID): cv.string}),
+        supports_response=SupportsResponse.ONLY,
+    )
+    async_register_admin_service(
+        hass, DOMAIN, "repair_duplicate_transfer", handle_repair_transfer,
+        vol.Schema({
+            vol.Required(ATTR_CONFIG_ENTRY_ID): cv.string,
+            vol.Required("transaction_id"): vol.All(cv.string, str.strip, vol.Length(min=1)),
+            vol.Required("confirmation"): vol.All(cv.string, str.strip, vol.Match(r"^[0-9a-f]{20}$")),
+            vol.Required("confirm"): vol.All(vol.Boolean(), vol.In([True])),
+        }),
+        supports_response=SupportsResponse.ONLY,
+    )
+
     for name, handler, schema in (
         ("add_transaction", handle_add_transaction, ADD_TRANSACTION),
         ("import_transactions", handle_import_transactions, IMPORT_TRANSACTIONS),
@@ -140,3 +157,18 @@ async def handle_set_budget(call: ServiceCall) -> ServiceResponse:
     return await _run_write(
         call, write_budget, call.data["category"], call.data["amount"], call.data["months"]
     )
+
+
+async def handle_check_transfers(call: ServiceCall) -> ServiceResponse:
+    """Preview unpaired transfers without committing anything."""
+    return await _run_write(call, check_transfers)
+
+
+async def handle_repair_transfer(call: ServiceCall) -> ServiceResponse:
+    """Apply one confirmed repair against a fresh budget copy."""
+    try:
+        return await _run_write(
+            call, repair_transfer, call.data["transaction_id"], call.data["confirmation"]
+        )
+    except UnsafeRepair as err:
+        raise ServiceValidationError(str(err)) from None

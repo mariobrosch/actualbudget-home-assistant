@@ -53,6 +53,23 @@
     }
   },
   "services": {
+    "check_duplicate_transfers": {
+      "name": "Check duplicate transfers",
+      "description": "Review all broken transfer links and possible balance corrections. No changes are made.",
+      "fields": {
+        "config_entry_id": {"name": "Actual Budget instance", "description": "Choose the budget to check."}
+      }
+    },
+    "repair_duplicate_transfer": {
+      "name": "Repair one duplicate transfer",
+      "description": "Remove one verified orphan from Actual. Check the preview and bank balance first.",
+      "fields": {
+        "config_entry_id": {"name": "Actual Budget instance", "description": "Choose the checked budget."},
+        "transaction_id": {"name": "Transaction ID", "description": "Copy transaction_id from the finding to remove."},
+        "confirmation": {"name": "Confirmation code", "description": "Copy confirmation from the same finding."},
+        "confirm": {"name": "Confirm removal", "description": "I verified the balance change and want to remove this orphan."}
+      }
+    },
     "bank_sync": {
       "name": "Synchronize transactions",
       "description": "Downloads latest transactions from all linked bank accounts and inserts them into Actual Budget.",

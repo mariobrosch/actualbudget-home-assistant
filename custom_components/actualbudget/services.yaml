@@ -86,3 +86,31 @@ set_budget:
       selector:
         text:
           multiple: true
+
+check_duplicate_transfers:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: actualbudget
+
+repair_duplicate_transfer:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: actualbudget
+    transaction_id:
+      required: true
+      selector:
+        text:
+    confirmation:
+      required: true
+      selector:
+        text:
+    confirm:
+      required: true
+      selector:
+        boolean:

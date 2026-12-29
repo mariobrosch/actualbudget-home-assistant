@@ -23,6 +23,7 @@ from requests.exceptions import ConnectionError, HTTPError, RequestException, SS
 from sqlalchemy.exc import DBAPIError
 
 from .bank_sync import BankCompatibleActual as Actual, sync_error
+from .transfers import check_transfers, sync_bank
 from .balances import BudgetData, read_balances
 from .const import (
     AUTH_API_KEY,
@@ -232,8 +233,12 @@ class ActualBudget:
         with self._lock:
             self._ensure_session()
             self.actual.sync()
-            self.actual.run_bank_sync(run_rules=True)
-            self.actual.commit()
+            try:
+                sync_bank(self.actual)
+                self.actual.commit()
+            except Exception:
+                self._close_session()
+                raise
 
     async def run_budget_sync(self) -> None:
         """Pull latest budget file from the server."""
@@ -255,7 +260,8 @@ class ActualBudget:
                 if not actual._file.group_id:
                     raise InvalidFile("The Actual budget does not have a sync ID")
                 response = operation(actual.session, *args)
-                actual.commit()
+                if operation is not check_transfers:
+                    actual.commit()
             finally:
                 try:
                     actual.__exit__(None, None, None)

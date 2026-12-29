@@ -207,6 +207,35 @@ Unknown balance types still fail validation. Bank sync errors are reported
 without including raw bank responses. After updating, restart Home Assistant
 and run **Developer Tools → Actions → actualbudget.bank_sync** to retry.
 
+### Protect and repair internal transfers
+
+From v4.5.6, bank sync preserves linked transfer payees and skips rule processing
+for already linked transactions. Ordinary unlinked imports still run rules.
+If the target account already has an opposite entry on the same date, the
+integration skips the transfer rule, including any other actions in that rule.
+Review these entries in Actual. Matching amounts alone do not establish a link.
+This protection covers bank sync initiated by this integration.
+
+Upgrading never removes existing entries. To review a suspected extra credit,
+pause automatic bank sync and avoid concurrent edits. As a Home Assistant
+administrator, open **Developer Tools → Actions**.
+
+1. Run `actualbudget.check_duplicate_transfers` for the budget. This read-only
+   check scans the full history for one-way transfer links. It cannot identify
+   every kind of duplicate. The response includes account, date, amount, IDs
+   and eligibility for each finding.
+2. Compare the finding against your bank register and verify the proposed
+   `balance_change`. A duplicate credit of 100 should show a change of -100.
+   If anything is unclear or `repairable` is false, review in Actual instead.
+3. To remove **one** verified orphan, run `actualbudget.repair_duplicate_transfer`
+   for the same budget. Copy `transaction_id` and `confirmation` from that
+   finding and enable **Confirm removal**. Do not enter `kept_id` or
+   `transferred_id`. The action rechecks a fresh copy before marking the
+   orphan deleted in Actual. It refuses imported, reconciled, split or
+   referenced copies and requires a matching reciprocal pair.
+4. Recheck the balance and run the scan again before resuming automatic sync.
+   If a network error interrupts a repair, check the result before retrying.
+
 ### Automatic bank sync
 
 Open **Settings → Devices & services → Actual Budget → Configure** and select
